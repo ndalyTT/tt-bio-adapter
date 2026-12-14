@@ -3,21 +3,26 @@
 
 """`tt bio` — biomolecular prediction, design and embeddings, on chips nothing else holds.
 
+This is the implementation of `tt bio`. tt-cli keeps a thin command of that name
+which starts this one (`tt-cli-bio`) and passes it what only tt knows: see
+`host.py`. Everything below is written from the user's side, where the command
+is `tt bio` and "tt" means the two together.
+
 tt-bio is its own CLI with its own live display, and this does not reimplement it:
 flags tt does not itself read are forwarded verbatim, so a tt-bio release that adds
 an option works here the day it ships, and the display on screen is tt-bio's own.
 `--help` is forwarded for the same reason: the options are tt-bio's, so the help
-that lists them is tt-bio's too, with what tt adds printed under it (`bio_help.py`).
+that lists them is tt-bio's too, with what tt adds printed under it (`help.py`).
 
-tt stays on as tt-bio's parent while it runs (`backends/bio/session.py`). That is
+tt stays on as tt-bio's parent while it runs (`session.py`). That is
 what lets it speak when a run fails: a traceback is kept off the screen and
-replaced by what went wrong and what to do (`backends/bio/failures.py`), and the
+replaced by what went wrong and what to do (`failures.py`), and the
 commands tt-bio suggests are respelled as the `tt bio` ones the user can type.
 
 What tt adds is the one thing tt-bio cannot see for itself — **who else is using the
 card**. tt-bio arbitrates device opens with an flock on a per-card lease file
 (`tt_bio/device_lease.py`); tt-cli tracks chips through the devices a *container*
-mounts (`backends/serving/chips.py`). Those are disjoint mechanisms: a model served
+mounts (its `backends/serving/chips.py`). Those are disjoint mechanisms: a model served
 by `tt serve` holds chip 2 without ever taking tt-bio's lease, so an unguarded
 `tt-bio predict` opens that chip underneath a running server.
 
@@ -51,7 +56,7 @@ here maps one numbering onto the other.
 The other thing tt owns is the compiler. tt-bio's kernels build only with the exact
 SFPI release its ttnn wheel was made with, and the system-wide SFPI is the one
 `tt update` moves. So before a run that opens a card tt makes sure its own copy of
-that release is linked into tt-bio's environment (`backends/bio/compiler.py`), and
+that release is linked into tt-bio's environment (`compiler.py`), and
 `tt bio install-deps` does the same on request, in place of tt-bio's installer that
 changes the system package with sudo.
 """
@@ -69,16 +74,21 @@ from typing import Callable
 
 import typer
 
-from ..backends.bio import catalogue, compiler, failures, session
-from ..backends.bio.wording import UPSTREAM_COMMANDS, as_tt
-from ..backends.serving import chips
-from ..cli import NoColorFlag, QuietFlag, VerboseFlag, handle_tt_errors
-from ..context import AppContext, get_app_context
-from ..errors import ExitCode, TTError, render_error
-from ..launchers import notebook as host_notebook  # aliased: `notebook` reads as a command here
-from . import bio_example, bio_help
+from tenstorrent.cli import NoColorFlag, QuietFlag, VerboseFlag
+from tenstorrent.errors import ExitCode, TTError, render_error
+
+from . import catalogue, chips, compiler, failures, session
+from . import example as bio_example
+from . import help as bio_help
+from .context import AppContext, get_app_context, handle_tt_errors, report
+from . import host as host_module
+from .wording import UPSTREAM_COMMANDS, as_tt
 
 TOOL = "tt-bio"
+# JupyterLab's default port, which is also `tt launch jupyter`'s. Only for the help
+# text and the `--json` report of `start`: the port a server really takes is chosen
+# by tt's launcher.
+NOTEBOOK_PORT = 8888
 
 # Unknown options belong to tt-bio, not to tt: the wrapper must not go stale every
 # time upstream adds a flag. Same contract `tt serve` uses for bundle ids. That
@@ -108,6 +118,13 @@ bio_app = typer.Typer(
     ),
     short_help=_SHORT_HELP,
     no_args_is_help=True,
+    # What tt's root app sets, which this group inherited when it was mounted
+    # under it: tt's markup in help, `-h` as well as `--help`, and no Typer
+    # traceback (a crash becomes tt's card, in `run_app`).
+    rich_markup_mode="rich",
+    pretty_exceptions_enable=False,
+    add_completion=False,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
 
 # The panels of `tt bio --help`, in the order a new user needs them.
@@ -220,20 +237,14 @@ EXEC_ENV = "TT_BIO_EXEC"
 GRANT_ENV = "TT_BIO_LEASE_CARDS"
 
 
-def _runtime() -> str | None:
-    """docker or podman, or None. Unlike the serving backends this never raises:
-    a host with no container runtime has no containers holding chips either, which
-    is a perfectly good answer, not an error."""
-    return shutil.which("docker") or shutil.which("podman")
-
-
 @dataclass(frozen=True)
 class _Check:
     """What tt could find out about who holds the chips.
 
     `free` is None when that could not be determined, and `problem` then says why:
-    "no_chips", "no_runtime", or what `chips.unreadable_because` reports ("denied",
-    "unreachable", "failed") with the runtime's own words in `said`.
+    "no_chips", "no_runtime", what tt heard from the runtime ("denied",
+    "unreachable", "failed", with its own words in `said`), or "no_host" when this
+    is running without tt. The check itself is tt's: see `host.py`.
 
     None and [] are different answers and the callers treat them differently: None
     leaves tt-bio unconstrained (we have nothing trustworthy to say), [] is a
@@ -249,18 +260,15 @@ class _Check:
         return {"runtime": self.runtime, "problem": self.problem, "said": self.said}
 
 
-def _check_chips(appctx: AppContext, ids: list[int] | None = None) -> _Check:
-    ids = chips.all_ids() if ids is None else ids
-    if not ids:
+def _check_chips(
+    appctx: AppContext, ids: list[int] | None = None, *, fresh: bool = False
+) -> _Check:
+    """What tt found when it started this command, or with `fresh` what it finds
+    when asked again now (after a run, when the answer may have changed)."""
+    found = appctx.host.chips(fresh=fresh)
+    if not (found.present if ids is None else ids):
         return _Check(None, "no_chips")
-    runtime = _runtime()
-    if runtime is None:
-        return _Check(None, "no_runtime")
-    free_now = chips.free(appctx.runner, runtime, ids)
-    if free_now is not None:
-        return _Check(free_now, runtime=runtime)
-    problem, said = chips.unreadable_because(appctx.runner, runtime)
-    return _Check(None, problem, runtime, said or None)
+    return _Check(found.free, found.problem, found.runtime, found.said)
 
 
 # What a run on a chip a served model holds does with tt-bio 0.49.0: the open waits on
@@ -312,6 +320,9 @@ def _unguarded_words(check: _Check, *, happened: bool = False) -> tuple[str, str
         return f"unknown: the {name} query failed", f"{cost}{said}"
     if check.problem == "no_chips":
         return "unknown (no Tenstorrent chip to ask about)", None
+    if check.problem == "no_host":
+        # tt-cli-bio run by itself. Nothing to fix from here: `tt bio` is the fix.
+        return "unknown (run through `tt bio` to keep runs off a served model's chips)", None
     return "unknown (no container runtime to ask)", None
 
 
@@ -738,7 +749,7 @@ def _held_by_the_controller(
     """Say so when chips a run could not have belong to controllers `tt serve`
     started. A controller holds tt-bio's lease like any run, but it does not end
     by itself, and unlike any run it will take this one's work."""
-    from ..backends.bio import serving
+    from . import serving
 
     held = set(err.details.get("held") or [])
     holders = [c for c in serving.all_running(appctx.paths) if held & set(c.chips)]
@@ -839,7 +850,7 @@ def _grant_chips(
     free_now = check.free
     if free_now is None:
         _cell, cost = _unguarded_words(check)
-        if cost and check.problem != "no_runtime":
+        if cost and check.problem not in ("no_runtime", "no_host"):
             # Said before the run, not only in `tt bio status`: this is the moment
             # a fold can land on a chip a model is using.
             appctx.output.warn(_plain(cost))
@@ -1183,6 +1194,7 @@ def _answer(ctx: typer.Context, show: Callable[[AppContext], None]) -> None:
         show(appctx)
     except TTError as err:
         render_error(err, appctx.output)
+        report(err)
         raise typer.Exit(int(err.exit_code)) from err
 
 
@@ -1368,8 +1380,9 @@ def _holders_now(appctx: AppContext) -> str | None:
     said so before the run; or a model was served between tt's check and tt-bio's
     open, and the next run is kept off its chips.
     """
+    # Asked again: the point is what holds the chips now, after the run.
+    check = _check_chips(appctx, fresh=True)
     present = chips.all_ids()
-    check = _check_chips(appctx, present)
     if check.free is None:
         return _unguarded_words(check, happened=True)[1]
     held = [chip for chip in present if chip not in check.free]
@@ -1564,7 +1577,7 @@ def start(
         min=1,
         max=65535,
         show_default=False,
-        help=f"Port for the notebook server. Default {host_notebook.DEFAULT_PORT}, and "
+        help=f"Port for the notebook server. Default {NOTEBOOK_PORT}, and "
         "tt moves up to the next free port if it is taken; a port named here is used "
         "as named or reported as busy.",
     ),
@@ -1591,7 +1604,7 @@ def start(
     JupyterLab and py3Dmol live in tt-bio's own environment (see supplement.toml), so
     the notebook can import tt_bio and render a structure from one interpreter.
     """
-    from .bio_notebook import STARTER_NAME, write_starter
+    from .notebook import STARTER_NAME, write_starter
 
     appctx = get_app_context(ctx)
     appctx.output.apply_flags(json_mode=json_mode, quiet=quiet, verbose=verbose, no_color=no_color)
@@ -1631,17 +1644,6 @@ def start(
     starter = workdir / STARTER_NAME
     created = write_starter(starter, chips)
 
-    # `tt` itself, and tt's tool directory, on the notebook's PATH. Every code cell
-    # in the starter notebook shells out to `tt bio ...`, and nothing else would put
-    # either directory there: tt's tools are not on anyone's PATH, and `tt` is only
-    # on this process's by accident of how it was started -- not when something
-    # launches it by its full path. Without this the first cell is
-    # `FileNotFoundError: 'tt'`. The token is tt's, so the URL below is known before
-    # the server is up rather than fished out of its log.
-    env = host_notebook.with_tools_on_path(
-        {**os.environ, **env}, appctx.paths.tool_bin_dir, host_notebook.tt_dir()
-    )
-
     if json_mode:
         # No token and no port taken: this reports what a run would use and exits, so
         # minting a working token for a server that will not exist would be a secret
@@ -1652,47 +1654,30 @@ def start(
                 "notebook": str(starter),
                 "created": created,
                 "chips": chips,
-                "port": port or host_notebook.DEFAULT_PORT,
-                "url": host_notebook.url_for(
-                    port or host_notebook.DEFAULT_PORT, notebook=STARTER_NAME
-                ),
+                "port": port or NOTEBOOK_PORT,
+                "url": f"http://localhost:{port or NOTEBOOK_PORT}/lab/tree/{STARTER_NAME}",
                 "started": False,
             }
         )
         return
 
-    # The port before the URL: `jupyter lab` moves to another one when this is taken
-    # and says so in a banner, which would leave the URL and the `ssh -L` line below
-    # pointing at nothing (`commands/launch.py`, `notebook_port`).
-    port = host_notebook.choose_port(
-        port or host_notebook.DEFAULT_PORT,
-        pinned=port is not None,
-        executable=str(jupyter),
-        runner=appctx.runner,
-        warn=appctx.output.warn,
-    )
-    env[host_notebook.TOKEN_ENV] = host_notebook.new_token()
-    url = host_notebook.url_for(port, env[host_notebook.TOKEN_ENV], STARTER_NAME)
-    browser = not no_browser and host_notebook.has_display()
-
-    appctx.output.ui.note(
+    # The rest is tt's launcher, the one behind `tt launch jupyter`: it puts tt and
+    # its tools on the notebook's PATH (every cell of the starter runs `tt bio ...`),
+    # settles the port before it prints the URL and the `ssh -L` line, mints the
+    # token, and becomes the server. It prints the line about the starter file too,
+    # so that it lands where it always did, after any word about the port.
+    argv = ["--jupyter", str(jupyter), "--dir", str(workdir), "--notebook", STARTER_NAME]
+    if port is not None:
+        argv += ["--port", str(port)]
+    if no_browser:
+        argv.append("--no-browser")
+    argv += [
+        "--note",
         f"{'Wrote' if created else 'Keeping'} {starter}"
-        + ("" if created else " (already there, left as you had it)")
-    )
-    # soft_wrap: rich crops a long line rather than folding it, and a URL missing its
-    # last characters is a token that does not work. `display=browser`, so someone who
-    # asked for no browser is told how to reach it from their own machine.
-    for line in host_notebook.directions(url, port, display=browser):
-        appctx.output.status(line, soft_wrap=True)
-
-    argv = host_notebook.lab_argv(
-        str(jupyter),
-        port=port,
-        directory=workdir,
-        notebook=STARTER_NAME,
-        browser=browser,
-    )
-    appctx.runner.exec_tty(argv, env=env)
+        + ("" if created else " (already there, left as you had it)"),
+    ]
+    appctx.output.release_ui()
+    appctx.host.open_notebook(argv, {**os.environ, **env})
 
 
 @handle_tt_errors
@@ -1976,7 +1961,7 @@ def status(
 
 def _controller_status(appctx: AppContext) -> list[dict]:
     """The controllers `tt serve` started, for `tt bio status`."""
-    from ..backends.bio import serving
+    from . import serving
 
     return [
         {
@@ -2043,3 +2028,93 @@ bio_app.command(
     options_metavar="COMMAND [ARGS]...",
     rich_help_panel=PANEL_MORE,
 )(run)
+
+
+# -- the entry point ---------------------------------------------------------------------
+def _version(value: bool) -> None:
+    if value:
+        from . import __version__
+
+        typer.echo(f"tt-cli-bio {__version__} (checked against tt-bio {host_module.CHECKED_TT_BIO})")
+        raise typer.Exit()
+
+
+@bio_app.callback()
+def _root(
+    ctx: typer.Context,
+    json_mode: bool = typer.Option(False, "--json", help="Emit machine-readable JSON on stdout."),
+    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress everything except errors."),
+    verbose: bool = typer.Option(
+        False, "--verbose", "-v", help="Show the detail a normal run folds away."
+    ),
+    no_color: bool = typer.Option(False, "--no-color", help="Disable colour and styling."),
+    offline: bool = typer.Option(
+        False, "--offline", help="Never touch the network; fail with guidance instead."
+    ),
+    no_pager: bool = typer.Option(False, "--no-pager", help="Never page long listings."),
+    version: bool = typer.Option(
+        False, "--version", help="Show the version and exit.", callback=_version, is_eager=True
+    ),
+) -> None:
+    # tt's own global flags (`tt --json bio status`), which tt passes on in front
+    # of the command. Each command also takes the output flags after its name.
+    ctx.obj = AppContext.create(
+        json_mode=json_mode,
+        quiet=quiet,
+        verbose=verbose,
+        no_color=no_color,
+        offline=offline,
+        no_pager=no_pager,
+    )
+
+
+def run_app(args: list[str] | None = None) -> int:
+    """Run one command and return its exit status, mapping every failure to tt's
+    documented exit codes the way tt's own `main` does."""
+    import sys
+
+    from tenstorrent import cli as tt_cli
+    from tenstorrent._compat import EXIT_EXCEPTIONS, Abort, click
+    from tenstorrent.output import OutputManager
+    from tenstorrent.ui import interrupted_panel
+
+    from .hostcmd import register
+
+    register(bio_app)
+    args = list(sys.argv[1:] if args is None else args)
+    hosted = host_module.current().hosted
+    try:
+        # Under tt the command the user typed is `tt bio`, and usage lines say so.
+        result = bio_app(
+            args=args, prog_name="tt bio" if hosted else "tt-cli-bio", standalone_mode=False
+        )
+        return result if isinstance(result, int) else 0
+    except TTError as err:
+        render_error(err, OutputManager())
+        report(err)
+        return int(err.exit_code)
+    except click.exceptions.NoArgsIsHelpError as err:
+        return err.exit_code
+    except click.ClickException as err:
+        err.show()
+        return err.exit_code
+    except Abort:
+        click.echo("Aborted.", err=True)
+        return 130
+    except KeyboardInterrupt:
+        resume = " ".join(["tt bio" if hosted else "tt-cli-bio", *args])
+        OutputManager().ui.card(interrupted_panel(resume))
+        return 130
+    except EXIT_EXCEPTIONS as exit_exc:
+        return getattr(exit_exc, "exit_code", 0) or 0
+    except Exception as exc:
+        # tt's card for a crash, with the traceback kept in tt's log directory. It
+        # builds the command to re-run from argv, so argv says what was typed.
+        if hosted:
+            sys.argv = ["tt", "bio", *args]
+        tt_cli._report_unexpected(exc)
+        return int(ExitCode.ERROR)
+
+
+def main() -> None:
+    raise SystemExit(run_app())

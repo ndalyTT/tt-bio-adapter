@@ -33,7 +33,7 @@ import re
 import signal
 from typing import Callable, Collection, Sequence
 
-from ...errors import ExitCode, TTError
+from tenstorrent.errors import ExitCode, TTError
 from .session import TOOL, Outcome
 from .wording import as_tt
 

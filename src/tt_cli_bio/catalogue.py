@@ -6,14 +6,15 @@
 `tt model list` is where somebody looks to find out what this box can run. Until
 now the bio models were not there: they are reached only through `tt bio` and
 chosen with `--model`, so the one surface built for browsing did not mention
-them. This module is the bridge -- a `CatalogSource` (modelhub/catalog.py) whose
-entries are ModelInfo like any other, so the filtering, the `--json` shape and
-`tt model info` all work on them without a second code path.
+them. This module is the bridge: `listing` is the document tt reads them from
+(`tt-cli-bio host models`), and tt turns each row into a catalogue entry like any
+other, so the filtering, the `--json` shape and `tt model info` all work on them
+without a second code path.
 
 **They are not served, and these entries do not pretend otherwise.** Every other
 catalogue entry names a container tt can start. A bio model runs as a CLI
 process on the host, under `tt bio`, and `tt serve` says so rather than trying
-(`commands/serve.py`). That is why `backends` is `["tt-bio"]` and why each entry
+(`models.py`). That is why `backends` is `["tt-bio"]` and why each entry
 carries the command that actually runs it.
 
 **The table is static, and deliberately so.** Asking tt-bio costs 1.8 s -- all of
@@ -22,9 +23,11 @@ listing costs today, and it would only work on a box where tt-bio is already
 installed. The one case this ticket exists for is the box where it is not: a
 user who has never run `tt bio` should still see the models in `tt model list`.
 So the facts that do not change between runs live here, pinned to the tt-bio
-version in `tools/supplement.toml`, and the facts that do -- which weights are on
-disk -- are read from disk directly, as the rest of the catalogue reads the
-Hugging Face cache.
+version this package was checked against, and tt-cli carries a copy of them
+(`listing(on_disk=False)`, checked in there) for the box where this package is
+not installed either. The facts that do change -- which weights are on disk --
+are read from disk directly, as the rest of the catalogue reads the Hugging Face
+cache, and only this package knows where to look.
 """
 
 from __future__ import annotations
@@ -32,8 +35,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-
-from ...models.model import DeviceSupport, ModelInfo
 
 BACKEND = "tt-bio"  # ModelInfo.backends, and the `source` column's value
 ENGINE = "tt-bio"  # ModelInfo.engines: no container, no vLLM, a host process
@@ -257,13 +258,6 @@ def submit_command(model: BioModel, url: str) -> str:
     return f"{model.command} --controller {url}"
 
 
-def is_bio(entry) -> bool:
-    """Whether a catalogue entry is one of these. Reads `backends` rather than the
-    name, so an entry that gained a second path would stop being bio-only here at
-    the same moment `tt serve` learned to start it."""
-    return list(getattr(entry, "backends", ())) == [BACKEND]
-
-
 def cache_root() -> Path:
     """tt-bio's flat weight cache root, as tt-bio resolves it (`weights.cache_root`)."""
     for name in CACHE_ENV:
@@ -347,23 +341,84 @@ def resolved(hf_sizes: dict[str, int], bio_sizes: dict[str, int] | None = None) 
     return sizes
 
 
-def _entry(model: BioModel) -> ModelInfo:
-    support = DeviceSupport(engines=[ENGINE], status="FUNCTIONAL", supported=True)
-    return ModelInfo(
-        name=model.name,
-        hf_repo=model.hf_repo,
-        model_type=model.model_type,
-        engines=[ENGINE],
-        hardware=list(DEVICES),
-        devices={device: support for device in DEVICES},
-        backends=[BACKEND],
-    )
+def scan_hf_cache(cache_dir: Path | None = None) -> dict[str, int]:
+    """repo_id -> size on disk, for models present in a Hugging Face cache. The
+    ordinary one, or the one `cache_dir` names."""
+    from huggingface_hub import scan_cache_dir
+    from huggingface_hub.errors import CacheNotFound
+
+    try:
+        info = scan_cache_dir(cache_dir)
+    except CacheNotFound:
+        return {}
+    return {
+        repo.repo_id: repo.size_on_disk for repo in info.repos if repo.repo_type == "model"
+    }
 
 
-class BioModelsSource:
-    """The tt-bio models, as a catalogue source."""
+def on_disk() -> dict[str, int]:
+    """repo_id -> size on disk for the tt-bio models that are all there.
 
-    origin = "tt-bio model list"
+    The Hugging Face cache, corrected for these models: some of their weights
+    live in tt-bio's own cache root rather than that one, most of them need more
+    than the repo their entry names, and `$TT_BIO_CACHE` moves the hub cache
+    tt-bio reads out from under the ordinary scan entirely (`resolved`).
+    """
+    sizes = scan_hf_cache()
+    elsewhere = hf_cache()
+    found = resolved(sizes, scan_hf_cache(elsewhere) if elsewhere is not None else None)
+    return {model.hf_repo: found[model.hf_repo] for model in MODELS if model.hf_repo in found}
 
-    def entries(self) -> list[ModelInfo]:
-        return [_entry(model) for model in MODELS]
+
+def _servable(model: BioModel) -> str:
+    """The `servable` row of `tt model info`. A host process either way."""
+    if served(model):
+        return (
+            f"yes — `tt serve {model.name}` starts tt-bio's controller; the "
+            "command below also runs it with nothing served"
+        )
+    # Not a shortcoming to report as one.
+    return "no — it runs as a command, below"
+
+
+def _after_command(model: BioModel) -> str:
+    """The line `tt model info` prints under the command that runs the model."""
+    if model.has_example:
+        return (
+            "`tt bio example` writes an input to try it on, with a README saying "
+            "what each one is for."
+        )
+    # `tt bio example` writes a fold, a binder design and ligands to score, and
+    # nothing an embedding model takes. Offering it here would be the last line
+    # a dead-ended user reads.
+    return f"The input is {model.input_note}."
+
+
+def listing(*, on_disk_sizes: dict[str, int] | None = None) -> dict:
+    """The tt-bio models as the document tt builds its catalogue entries from.
+
+    `on_disk_sizes` is `on_disk()`; without it nothing is said about the disk
+    (`cached` is null), which is the copy tt-cli keeps for a box where this
+    package is not installed.
+    """
+    rows = []
+    for model in MODELS:
+        row = {
+            "name": model.name,
+            "hf_repo": model.hf_repo,
+            "model_type": model.model_type,
+            "engines": [ENGINE],
+            "hardware": list(DEVICES),
+            "status": "FUNCTIONAL",
+            "summary": model.summary,
+            "run_command": model.command,
+            "servable": _servable(model),
+            "after_command": _after_command(model),
+            "cached": None,
+            "cache_size_bytes": None,
+        }
+        if on_disk_sizes is not None:
+            row["cached"] = model.hf_repo in on_disk_sizes
+            row["cache_size_bytes"] = on_disk_sizes.get(model.hf_repo)
+        rows.append(row)
+    return {"version": 1, "backend": BACKEND, "origin": "tt-bio model list", "models": rows}

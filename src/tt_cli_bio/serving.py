@@ -27,7 +27,7 @@ hidden:
 
 The chips need no bookkeeping: a worker holds tt-bio's own lease on its card for as
 long as the controller runs, which is what `tt serve` and `tt bio` already read
-(`backends/serving/chips.py`).
+(tt-cli's `backends/serving/chips.py`).
 """
 
 from __future__ import annotations
@@ -44,10 +44,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ...config.paths import Paths
-from ...errors import ExitCode, TTError
-from ...models.served import ServedModel
-
+from tenstorrent.config.paths import Paths
+from tenstorrent.errors import ExitCode, TTError
 BACKEND = "tt-bio"  # ServedModel.backend, and the catalogue's BACKEND
 DEFAULT_PORT = 8765  # tt-bio's own default for `controller --port`
 HOST = "127.0.0.1"  # the controller binds nothing else, and has no authentication
@@ -485,8 +483,9 @@ def stop(paths: Paths, controller: Controller, *, timeout_s: float = STOP_TIMEOU
 # -- `tt model ps` ----------------------------------------------------------------------
 def served_rows(
     paths: Paths, *, probe: bool = True, now: datetime | None = None
-) -> list[ServedModel]:
-    """Each controller tt is running, as a `tt model ps` row."""
+) -> list[dict]:
+    """Each controller tt is running, as a `tt model ps` row: the fields of
+    tt-cli's `ServedModel`, which tt builds from them (`tt-cli-bio host served`)."""
     now = now or datetime.now(timezone.utc)
     rows = []
     for controller in all_running(paths):
@@ -502,7 +501,7 @@ def served_rows(
         else:
             health = "healthy" if healthy(controller.url) else "starting"
         rows.append(
-            ServedModel(
+            dict(
                 name=controller.model,
                 backend=BACKEND,
                 container=None,

@@ -1,0 +1,54 @@
+[project]
+name = "tt-cli-bio"
+dynamic = ["version"]
+description = "The implementation of `tt bio`: tt-bio through the Tenstorrent CLI"
+readme = "README.md"
+# tt-cli's own floor. tt installs this with the interpreter it pins in supplement.toml.
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Tenstorrent" }]
+dependencies = [
+    # tt-cli, as a library: its error type and exit codes, its output manager and
+    # terminal UI, its paths, its runner and its run log. That is what makes a line
+    # printed here look like one printed by tt. Nothing of it that holds state is
+    # used: the tool registry and the chip check are reached through the host
+    # interface instead (README, "The interface to tt").
+    "tenstorrent>=1.3.1",
+    # Imported directly, so declared, with tt-cli's own bounds.
+    "typer>=0.27.2,<0.30",
+    "rich>=13",
+    "httpx>=0.27",
+    "huggingface_hub>=0.23",
+]
+
+[project.scripts]
+tt-cli-bio = "tt_cli_bio.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/tt_cli_bio/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tt_cli_bio"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    # The example inputs are YAML, and a test checks them against the schema
+    # tt-bio parses.
+    "pyyaml>=6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "network: tests that require real network access",
+    "fakes_only: asserts fake-tool internals; skipped under --hardware",
+    "hardware: real-hardware smoke test; skipped unless --hardware is given",
+    "destructive: mutates the machine; under --hardware skipped unless --run-destructive is also given",
+]

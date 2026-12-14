@@ -53,8 +53,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from ...config.paths import Paths
-from ...errors import ExitCode, TTError
+from tenstorrent.config.paths import Paths
+from tenstorrent.errors import ExitCode, TTError
 
 # Where the system package lives, and where ttnn falls back to. Overridable so the
 # tests never read the compiler of the machine they run on (cf. TT_DEVICE_ROOT).

@@ -47,8 +47,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Collection, Mapping, Sequence
 
-from ...errors import ExitCode, TTError
-from ...tools.runlog import open_run_log
+from tenstorrent.errors import ExitCode, TTError
+from tenstorrent.tools.runlog import open_run_log
 from .screen import Screen
 
 TOOL = "tt-bio"
