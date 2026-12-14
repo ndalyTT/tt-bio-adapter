@@ -130,17 +130,6 @@ def _require_real(real_tools: dict[str, Path | None], name: str) -> Path:
 # Each fixture returns the argv log path in fake mode (tests assert against it) and
 # None in hardware mode, where the real tool is driven and there is nothing to record.
 @pytest.fixture
-def smi_bin(isolated_dirs, hardware_mode, real_tools, monkeypatch, tmp_path) -> Path | None:
-    if hardware_mode:
-        monkeypatch.setenv("TT_TOOL_BIN_TT_SMI", str(_require_real(real_tools, "tt-smi")))
-        return None
-    log = tmp_path / "smi-argv.jsonl"
-    monkeypatch.setenv("TT_TOOL_BIN_TT_SMI", str(FAKE_BIN / "tt-smi"))
-    monkeypatch.setenv("FAKE_SMI_LOG", str(log))
-    return log
-
-
-@pytest.fixture
 def uv_bin(isolated_dirs, hardware_mode, real_tools, monkeypatch, tmp_path) -> Path | None:
     if hardware_mode:
         monkeypatch.setenv("TT_UV_BIN", str(_require_real(real_tools, "uv")))
@@ -164,34 +153,6 @@ def installer_bin(isolated_dirs, hardware_mode, monkeypatch, tmp_path) -> Path |
 
 
 @pytest.fixture
-def inference_bin(isolated_dirs, hardware_mode, monkeypatch, tmp_path) -> Path | None:
-    if hardware_mode:
-        # The real tt-inference-server is a managed git checkout; serving is exercised
-        # by the hardware smoke suite, not by the fake-argv tests that use this seam.
-        pytest.skip("real tt-inference-server is a managed checkout; no fake to wire")
-    log = tmp_path / "inference-argv.jsonl"
-    # A copy, because serve writes the checkout's .env.
-    checkout = tmp_path / "inference-repo"
-    shutil.copytree(FAKES_DIR / "inference-repo", checkout)
-    monkeypatch.setenv("TT_TOOL_BIN_TT_INFERENCE_SERVER", str(checkout / "run.py"))
-    monkeypatch.setenv("FAKE_INFERENCE_LOG", str(log))
-    # The fake binds nothing, and whatever the developer is serving on 20000
-    # must not move the port a test asserts on.
-    monkeypatch.setattr(serving_boot, "port_is_free", lambda port: True)
-    return log
-
-
-@pytest.fixture
-def studio_bin(isolated_dirs, hardware_mode, monkeypatch, tmp_path) -> Path | None:
-    if hardware_mode:
-        pytest.skip("real tt-studio is a managed install; no fake to wire")
-    log = tmp_path / "studio-argv.jsonl"
-    monkeypatch.setenv("TT_TOOL_BIN_TT_STUDIO", str(FAKE_BIN / "tt-studio"))
-    monkeypatch.setenv("FAKE_STUDIO_LOG", str(log))
-    return log
-
-
-@pytest.fixture
 def bio_bin(isolated_dirs, hardware_mode, real_tools, monkeypatch, tmp_path) -> Path | None:
     if hardware_mode:
         monkeypatch.setenv("TT_TOOL_BIN_TT_BIO", str(_require_real(real_tools, "tt-bio")))
@@ -205,17 +166,6 @@ def bio_bin(isolated_dirs, hardware_mode, real_tools, monkeypatch, tmp_path) -> 
     log = tmp_path / "tt-bio-argv.jsonl"
     monkeypatch.setenv("TT_TOOL_BIN_TT_BIO", str(FAKE_BIN / "tt-bio"))
     monkeypatch.setenv("FAKE_TT_BIO_LOG", str(log))
-    return log
-
-
-@pytest.fixture
-def model_manager_bin(isolated_dirs, hardware_mode, real_tools, monkeypatch, tmp_path) -> Path | None:
-    if hardware_mode:
-        monkeypatch.setenv("TT_TOOL_BIN_TT_MODEL", str(_require_real(real_tools, "tt-model")))
-        return None
-    log = tmp_path / "tt-model-argv.jsonl"
-    monkeypatch.setenv("TT_TOOL_BIN_TT_MODEL", str(FAKE_BIN / "tt-model"))
-    monkeypatch.setenv("FAKE_TT_MODEL_LOG", str(log))
     return log
 
 
@@ -364,27 +314,6 @@ def runner():
 
 
 @pytest.fixture
-def curated_catalog(tmp_path, monkeypatch):
-    """Write a community_catalog.json of bundles (repo ids, or dicts of its
-    fields) and point tt at it. A bare repo id gets a board, as every built entry
-    has one; without it, listing would fetch the bundle's manifest from the Hub."""
-
-    def write(*bundles: str | dict) -> Path:
-        rows = [{"repo": b, "hardware": ["p150"]} if isinstance(b, str) else b for b in bundles]
-        path = tmp_path / "community_catalog.json"
-        path.write_text(json.dumps({"schema_version": 1, "bundles": rows}))
-        monkeypatch.setenv("TT_COMMUNITY_CATALOG_PATH", str(path))
-        return path
-
-    return write
-
-
-@pytest.fixture
-def fakes_dir():
-    return FAKES_DIR
-
-
-@pytest.fixture
 def fake_bin():
     return FAKE_BIN
 
@@ -396,42 +325,6 @@ def no_verified_copies(monkeypatch):
     monkeypatch.setattr(
         "tenstorrent.modelhub.bundles.search_verified_copies", lambda **kw: []
     )
-
-
-@pytest.fixture
-def thin_bundle(isolated_dirs, tmp_path):
-    """A v6 thin bundle tt-model has installed. `serve(port)` starts a stand-in
-    server and records its PID the way `tt-model serve` does."""
-    repo_id = "acme/thin"
-    install = tmp_path / "bundles" / "acme__thin"
-    install.mkdir(parents=True)
-    (install / "tt_kernel_manifest.json").write_text(
-        json.dumps({
-            "schema_version": "6",
-            "deps": {"python": "3.12"},
-            "weights": {"repo_id": "acme/Thin-Weights"},
-        })
-    )
-    index = tmp_path / "xdg-cache" / "tt-model" / "installed.json"
-    index.parent.mkdir(parents=True, exist_ok=True)
-    index.write_text(json.dumps(
-        {repo_id: {"repo_id": repo_id, "self_contained": True, "install_dir": str(install)}}
-    ))
-    procs: list[subprocess.Popen] = []
-
-    def serve(port: int = 20005) -> subprocess.Popen:
-        proc = subprocess.Popen(
-            [sys.executable, "-c", "import time; time.sleep(60)", str(install), "--port", str(port)],
-            env={**os.environ, "TT_VISIBLE_DEVICES": "0,1"},
-        )
-        procs.append(proc)
-        (install / SERVE_PID_FILE).write_text(str(proc.pid))
-        return proc
-
-    yield SimpleNamespace(repo_id=repo_id, install=install, serve=serve)
-    for proc in procs:
-        proc.kill()
-        proc.wait()
 
 
 @pytest.fixture(autouse=True)
@@ -803,20 +696,6 @@ def served():
     yield start
     for server in servers:
         server.shutdown()
-
-
-@pytest.fixture
-def served_catalog_only(monkeypatch):
-    """The model catalogue with its tt-bio entries dropped.
-
-    `tt model list` carries ten tt-bio models (`backends/bio/catalogue.py`) that
-    no support list produces and `tt serve` cannot start. A test pinning what the
-    *served* catalogue holds is not about them, and naming all ten in every such
-    assertion would make each one break the next time that table gains a row.
-
-    Tests that are about the tt-bio entries do not take this fixture.
-    """
-    monkeypatch.setattr("tt_cli_bio.catalogue.MODELS", ())
 
 
 # -- tt and tt-cli-bio in one process --------------------------------------------------
