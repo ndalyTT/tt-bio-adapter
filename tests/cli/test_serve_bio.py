@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from tenstorrent.backends.bio import catalogue as bio
-from tenstorrent.backends.bio import serving
+from tt_cli_bio import catalogue as bio
+from tt_cli_bio import serving
 from tenstorrent.cli import app
 from tenstorrent.config.paths import Paths
 from tenstorrent.errors import ExitCode
@@ -302,10 +302,8 @@ def test_a_second_model_with_no_chip_left_is_pointed_at_the_first(
     useful thing to say is that the one running will take its work."""
     _serve(runner, box, "--device", "p300x2")
     first = _one(paths)
-    monkeypatch.setattr("tenstorrent.commands.bio.chips.free", lambda *a, **kw: [])
-    monkeypatch.setattr(
-        "tenstorrent.commands.bio.chips.leased", lambda held, *a, **kw: set(held)
-    )
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.free", lambda *a, **kw: [])
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.leased", lambda held, *a, **kw: set(held))
     result = runner.invoke(app, ["serve", "esmc-600m"])
     assert result.exit_code == ExitCode.TOOL_FAILED, result.output
     said = _said(result)
@@ -319,10 +317,8 @@ def test_several_controllers_holding_every_chip_are_each_named(
     runner, box, paths, monkeypatch
 ):
     first, second, _ = _two(runner, box, paths, monkeypatch)
-    monkeypatch.setattr("tenstorrent.commands.bio.chips.free", lambda *a, **kw: [1, 3])
-    monkeypatch.setattr(
-        "tenstorrent.commands.bio.chips.leased", lambda held, *a, **kw: set(held)
-    )
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.free", lambda *a, **kw: [1, 3])
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.leased", lambda held, *a, **kw: set(held))
     result = runner.invoke(app, ["bio", "predict", "prot.yaml", "--device_ids", "0,2"])
     assert result.exit_code == ExitCode.TOOL_FAILED, result.output
     said = _said(result)
@@ -343,10 +339,8 @@ def test_chips_held_by_a_container_and_a_controller_say_both(
     _serve(runner, box)
     first = _one(paths)
     bio_docker(bio_container_on(1))
-    monkeypatch.setattr("tenstorrent.commands.bio.chips.free", lambda *a, **kw: [])
-    monkeypatch.setattr(
-        "tenstorrent.commands.bio.chips.leased", lambda held, *a, **kw: {0} & set(held)
-    )
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.free", lambda *a, **kw: [])
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.leased", lambda held, *a, **kw: {0} & set(held))
     result = runner.invoke(app, ["serve", "esmc-600m", "--", "--device_ids", "0,1"])
     assert result.exit_code == ExitCode.TOOL_FAILED, result.output
     said = _said(result)
@@ -423,10 +417,8 @@ def test_a_design_run_is_not_pointed_at_the_controller(runner, box, paths, monke
     """`design` has a `--controller` option and fails through it, so the way out
     offered is stopping the controller, not adding the option."""
     _serve(runner, box, "--device", "p300x2")
-    monkeypatch.setattr("tenstorrent.commands.bio.chips.free", lambda *a, **kw: [])
-    monkeypatch.setattr(
-        "tenstorrent.commands.bio.chips.leased", lambda held, *a, **kw: set(held)
-    )
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.free", lambda *a, **kw: [])
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.leased", lambda held, *a, **kw: set(held))
     said = _said(runner.invoke(app, ["bio", "design", "binder.yaml"]))
     assert "`tt model stop boltz2` stops it and frees them" in said
     assert "--controller" not in said
@@ -588,10 +580,8 @@ def test_a_run_that_wants_its_chips_is_pointed_at_it(runner, box, paths, monkeyp
     _serve(runner, box, "--device", "p300x2")
     controller = _one(paths)
     # What the chip check reads once the controller's workers hold their leases.
-    monkeypatch.setattr("tenstorrent.commands.bio.chips.free", lambda *a, **kw: [])
-    monkeypatch.setattr(
-        "tenstorrent.commands.bio.chips.leased", lambda held, *a, **kw: set(held)
-    )
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.free", lambda *a, **kw: [])
+    monkeypatch.setattr("tenstorrent.backends.serving.chips.leased", lambda held, *a, **kw: set(held))
     result = runner.invoke(app, ["bio", "predict", "prot.yaml"])
     assert result.exit_code == ExitCode.TOOL_FAILED
     said = _said(result)

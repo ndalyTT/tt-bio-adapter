@@ -11,12 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from tenstorrent.backends.bio import compiler
+from tt_cli_bio import compiler
 from tenstorrent.cli import app
-from tenstorrent.commands import bio_example
+from tt_cli_bio import example as bio_example
 from tenstorrent.launchers import notebook as host_notebook
-from tenstorrent.commands.bio import GRANT_ENV, _jupyter_beside, bio_app
-from tenstorrent.commands.bio_notebook import (
+from tt_cli_bio.cli import GRANT_ENV, _jupyter_beside, bio_app
+from tt_cli_bio.notebook import (
     STARTER_NAME,
     starter_notebook,
     write_starter,

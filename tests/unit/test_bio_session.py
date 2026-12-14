@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from tenstorrent.backends.bio import session
+from tt_cli_bio import session
 
 pytestmark = pytest.mark.fakes_only
 
@@ -39,7 +39,7 @@ TIMEOUT = 30.0
 DRIVER = r"""
 import json, signal, sys
 from pathlib import Path
-from tenstorrent.backends.bio import session
+from tt_cli_bio import session
 from tenstorrent.errors import TTError
 
 spec = json.loads(sys.argv[1])

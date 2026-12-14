@@ -43,6 +43,12 @@ dev = [
     "pyyaml>=6",
 ]
 
+[tool.uv.sources]
+# For the tests, which run `tt bio` through tt's real app. LOCAL ONLY: the tt-cli
+# branch this was built against is a worktree on the same machine. Once that branch
+# is on GitHub this is `{ git = "https://github.com/tenstorrent/tt-cli", rev = ... }`.
+tenstorrent = { path = "../wt/thin", editable = true }
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

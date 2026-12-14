@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tenstorrent.backends.bio import catalogue as bio
+from tt_cli_bio import catalogue as bio
 from tenstorrent.cli import app
 from tenstorrent.errors import ExitCode
 
@@ -39,6 +39,7 @@ def small_served_catalog(monkeypatch, tmp_path):
     monkeypatch.setenv("TT_STUDIO_MODELS_PATH", str(SMALL_STUDIO))
     monkeypatch.setenv("TT_BIO_CACHE", str(tmp_path / "no-boltz"))
     monkeypatch.setattr("tenstorrent.modelhub.catalog.scan_hf_cache", lambda: {})
+    monkeypatch.setattr("tt_cli_bio.catalogue.scan_hf_cache", lambda cache_dir=None: {})
 
 
 def _names(result) -> list[str]:
@@ -160,7 +161,7 @@ def test_the_table_says_nothing_special_about_them(runner):
 def test_a_model_whose_weights_are_all_here_says_so(runner, monkeypatch, tmp_path):
     esmc = bio.BY_NAME["esmc-6b"]
     monkeypatch.setattr(
-        "tenstorrent.modelhub.catalog.scan_hf_cache", lambda: {esmc.hf_repo: 25_000_000_000}
+        "tt_cli_bio.catalogue.scan_hf_cache", lambda cache_dir=None: {esmc.hf_repo: 25_000_000_000}
     )
     result = runner.invoke(app, ["model", "list", "--all", "--json"])
     assert _row(result, "esmc-6b")["cached"] is True
@@ -172,7 +173,7 @@ def test_a_model_missing_a_repo_it_depends_on_does_not(runner, monkeypatch):
     that starts with a download."""
     fast = bio.BY_NAME["esmfold2-fast"]
     monkeypatch.setattr(
-        "tenstorrent.modelhub.catalog.scan_hf_cache", lambda: {fast.hf_repo: 700_000_000}
+        "tt_cli_bio.catalogue.scan_hf_cache", lambda cache_dir=None: {fast.hf_repo: 700_000_000}
     )
     result = runner.invoke(app, ["model", "list", "--all", "--json"])
     assert _row(result, "esmfold2-fast")["cached"] is False

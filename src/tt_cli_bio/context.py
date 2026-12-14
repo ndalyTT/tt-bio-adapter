@@ -114,8 +114,11 @@ def handle_tt_errors(fn: F) -> F:
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        # Duck-typed, as tt's own is: the context class differs across click and
+        # typer versions, so `isinstance(value, typer.Context)` cannot be trusted.
         ctx = next(
-            (v for v in (*args, *kwargs.values()) if isinstance(v, typer.Context)), None
+            (v for v in (*args, *kwargs.values()) if callable(getattr(v, "find_root", None))),
+            None,
         )
         try:
             return fn(*args, **kwargs)

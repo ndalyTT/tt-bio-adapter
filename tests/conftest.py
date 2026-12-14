@@ -36,12 +36,16 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from tenstorrent.backends.bio import compiler as bio_compiler
-from tenstorrent.backends.bio import session as bio_session
+from tt_cli_bio import compiler as bio_compiler
+from tt_cli_bio import session as bio_session
 from tenstorrent.backends.serving import boot as serving_boot
 from tenstorrent.backends.serving.bare_metal import SERVE_PID_FILE
 from tenstorrent.telemetry.env import CI_ENV_VARS
 from tenstorrent.tools import registry as registry_module
+
+from tenstorrent.tools import adapter as tt_adapter
+from tt_cli_bio import cli as bio_cli
+from tt_cli_bio import host as bio_host
 
 FAKES_DIR = Path(__file__).parent / "fakes"
 FAKE_BIN = FAKES_DIR / "bin"
@@ -628,7 +632,7 @@ def bio_docker(monkeypatch):
     the interpreter the fake's own shebang needs reachable.
     """
     monkeypatch.setattr(
-        "tenstorrent.commands.bio.shutil.which",
+        "tt_cli_bio.cli.shutil.which",
         lambda name: str(FAKE_BIN / "docker") if name == "docker" else None,
     )
 
@@ -642,7 +646,7 @@ def bio_docker(monkeypatch):
 @pytest.fixture
 def bio_no_runtime(monkeypatch):
     """A host with neither docker nor podman."""
-    monkeypatch.setattr("tenstorrent.commands.bio.shutil.which", lambda name: None)
+    monkeypatch.setattr("tt_cli_bio.cli.shutil.which", lambda name: None)
 
 
 @pytest.fixture
@@ -812,4 +816,100 @@ def served_catalog_only(monkeypatch):
 
     Tests that are about the tt-bio entries do not take this fixture.
     """
-    monkeypatch.setattr("tenstorrent.backends.bio.catalogue.MODELS", ())
+    monkeypatch.setattr("tt_cli_bio.catalogue.MODELS", ())
+
+
+# -- tt and tt-cli-bio in one process --------------------------------------------------
+# These tests drive `tt bio`, `tt model` and `tt serve` through tt's real app, as
+# they did when the implementation lived in tt-cli. On a real machine tt starts
+# tt-cli-bio as a child and they talk through the host interface (the README). Here
+# the child is run in this process instead, so that CliRunner sees what it prints
+# and a test can still patch either side. What crosses is the same: the command
+# line tt builds, and the documents `tools/adapter.py` builds.
+class InProcessHost(bio_host.Standalone):
+    """The host interface, answered by tt's own functions instead of by its
+    hidden `tt host` commands."""
+
+    hosted = True
+
+    def __init__(self, appctx) -> None:
+        self.appctx = appctx
+        self.offline = bool(appctx.offline)
+
+    def chips(self, *, fresh: bool = False) -> bio_host.Chips:
+        return bio_host.Chips.from_doc(tt_adapter.chips_document(self.appctx))
+
+    def tool(self) -> dict:
+        return tt_adapter.tool_document(self.appctx, bio_host.TOOL)
+
+    def ensure(self) -> dict:
+        return tt_adapter.tool_document(
+            self.appctx, bio_host.TOOL, action="ensure", offline=self.offline
+        )
+
+    def install(self) -> dict:
+        return tt_adapter.tool_document(
+            self.appctx, bio_host.TOOL, action="install", offline=self.offline
+        )
+
+    def open_notebook(self, argv, env):
+        from tenstorrent.cli import app as tt_app
+
+        before = dict(os.environ)
+        os.environ.clear()
+        os.environ.update(env)
+        try:
+            tt_app(args=[*self.output_flags(), "host", "notebook", *argv], standalone_mode=False)
+        finally:
+            os.environ.clear()
+            os.environ.update(before)
+
+
+def _adapter_in_process(appctx, args, *, capture: bool):
+    from tenstorrent.context import AppContext
+
+    appctx = appctx if appctx is not None else AppContext.create()
+    previous = bio_host._current
+    bio_host.use(InProcessHost(appctx))
+    try:
+        if not capture:
+            return bio_cli.run_app(list(args))
+        import contextlib
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = bio_cli.run_app(list(args))
+        return code, out.getvalue()
+    finally:
+        bio_host.use(previous)
+
+
+@pytest.fixture(autouse=True)
+def adapter_in_process(monkeypatch, tmp_path):
+    result = tmp_path / "adapter-result.json"
+
+    def run(appctx, adapter, args):
+        result.unlink(missing_ok=True)
+        monkeypatch.setenv(adapter.result_env, str(result))
+        try:
+            code = _adapter_in_process(
+                appctx, [*tt_adapter.global_flags(appctx), *args], capture=False
+            )
+        finally:
+            monkeypatch.delenv(adapter.result_env, raising=False)
+        reason = None
+        if result.exists():
+            reason = json.loads(result.read_text()).get("reason")
+        return code, reason
+
+    def ask(appctx, adapter, args, *, timeout=30.0):
+        code, said = _adapter_in_process(appctx, args, capture=True)
+        try:
+            doc = json.loads(said) if code == 0 else None
+        except ValueError:
+            return None
+        return doc if isinstance(doc, dict) else None
+
+    monkeypatch.setattr(tt_adapter, "run", run)
+    monkeypatch.setattr(tt_adapter, "ask", ask)
+    monkeypatch.setattr(tt_adapter, "locate", lambda appctx, adapter: Path("tt-cli-bio"))

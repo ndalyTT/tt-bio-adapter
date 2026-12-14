@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from tenstorrent.backends.bio import compiler
+from tt_cli_bio import compiler
 from tenstorrent.config.paths import Paths, get_paths
 from tenstorrent.errors import ExitCode, TTError
 
@@ -1372,7 +1372,7 @@ _HOLD_LOCK = (
 # has the lock and is unpacking, then waits for a line on stdin before it goes on.
 _FETCH_SLOWLY = (
     "import contextlib, sys\n"
-    "from tenstorrent.backends.bio import compiler\n"
+    "from tt_cli_bio import compiler\n"
     "from tenstorrent.config.paths import get_paths\n"
     "unpack = compiler._unpack\n"
     "def slow(archive, into):\n"

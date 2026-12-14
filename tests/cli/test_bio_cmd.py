@@ -15,9 +15,9 @@ import sys
 
 import pytest
 
-from tenstorrent.backends.bio import compiler
+from tt_cli_bio import compiler
 from tenstorrent.cli import app
-from tenstorrent.commands.bio import _CHIP_FLAG, _RFD4_LOCAL_ONLY, GRANT_ENV
+from tt_cli_bio.cli import _CHIP_FLAG, _RFD4_LOCAL_ONLY, GRANT_ENV
 from tenstorrent.errors import ExitCode
 
 
@@ -419,7 +419,7 @@ def test_zero_devices_means_all_of_them(runner, bio_bin, bio_handoff, bio_docker
     ],
 )
 def test_the_note_says_which_chips_and_why_not_the_others(chosen, free, count, said):
-    from tenstorrent.commands.bio import _chips_note
+    from tt_cli_bio.cli import _chips_note
 
     assert _chips_note(chosen, free, [0, 1, 2, 3], count=count) == said
 
@@ -434,7 +434,7 @@ def test_the_note_says_which_chips_and_why_not_the_others(chosen, free, count, s
 )
 def test_the_note_for_a_session_names_the_notebook(free, said):
     """A notebook is granted chips for as long as it is open, not for one run."""
-    from tenstorrent.commands.bio import _chips_note
+    from tt_cli_bio.cli import _chips_note
 
     assert _chips_note(free, free, [0, 1, 2, 3], session=True) == said
 

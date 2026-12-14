@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from tenstorrent.backends.bio import catalogue as bio
+from tt_cli_bio import catalogue as bio
 from tenstorrent.cli import app  # noqa: F401  (registers the commands bio_app needs)
-from tenstorrent.commands.bio import bio_app
-from tenstorrent.modelhub import bundles
+from tt_cli_bio.cli import bio_app
+from tenstorrent.modelhub import bundles, toolmodels
 
 
 @pytest.fixture
@@ -218,9 +218,11 @@ def test_a_missing_cache_root_is_not_an_error(tmp_path, monkeypatch):
 
 
 # -- what counts as a tt-bio entry ----------------------------------------------------
+# tt builds its catalogue entries from this package's listing (`host models`), so
+# these two read them as tt does: through `tenstorrent.modelhub.toolmodels`.
 def test_is_bio_reads_the_serving_paths_not_the_name():
-    entries = {entry.name: entry for entry in bio.BioModelsSource().entries()}
-    assert bio.is_bio(entries["boltz2"])
+    entries = {entry.name: entry for entry in toolmodels.ToolModelsSource().entries()}
+    assert toolmodels.owns(entries["boltz2"])
     import dataclasses
 
     also_served = dataclasses.replace(
@@ -228,12 +230,12 @@ def test_is_bio_reads_the_serving_paths_not_the_name():
     )
     # The day one of these gains a container, `tt serve` should stop refusing it
     # without anyone having to remember to edit a name list.
-    assert not bio.is_bio(also_served)
+    assert not toolmodels.owns(also_served)
 
 
 def test_the_entries_carry_no_serving_detail():
     """Nothing here should look like a container the catalogue could start."""
-    for entry in bio.BioModelsSource().entries():
+    for entry in toolmodels.ToolModelsSource().entries():
         assert entry.backends == [bio.BACKEND]
         assert entry.engines == [bio.ENGINE]
         assert entry.tt_model_id is None

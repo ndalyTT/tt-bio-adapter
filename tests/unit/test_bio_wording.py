@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tenstorrent.backends.bio.wording import (
+from tt_cli_bio.wording import (
     UPSTREAM_COMMANDS,
     as_tt,
     as_tt_bytes,
@@ -320,6 +320,6 @@ def test_every_named_command_is_a_tt_bio_command():
     # which registers the commands), so this test must not depend on running after
     # one that already did.
     from tenstorrent.cli import app  # noqa: F401
-    from tenstorrent.commands.bio import _NAMED
+    from tt_cli_bio.cli import _NAMED
 
     assert _NAMED <= UPSTREAM_COMMANDS

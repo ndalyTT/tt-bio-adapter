@@ -2058,6 +2058,7 @@ def _root(
 ) -> None:
     # tt's own global flags (`tt --json bio status`), which tt passes on in front
     # of the command. Each command also takes the output flags after its name.
+    global _root_output
     ctx.obj = AppContext.create(
         json_mode=json_mode,
         quiet=quiet,
@@ -2066,6 +2067,12 @@ def _root(
         offline=offline,
         no_pager=no_pager,
     )
+    _root_output = ctx.obj.output
+
+
+# The output of the command now running, for an error that reaches `run_app`
+# rather than a command's own handler: it is still printed as `--json` asked.
+_root_output = None
 
 
 def run_app(args: list[str] | None = None) -> int:
@@ -2080,7 +2087,9 @@ def run_app(args: list[str] | None = None) -> int:
 
     from .hostcmd import register
 
+    global _root_output
     register(bio_app)
+    _root_output = None
     args = list(sys.argv[1:] if args is None else args)
     hosted = host_module.current().hosted
     try:
@@ -2090,7 +2099,7 @@ def run_app(args: list[str] | None = None) -> int:
         )
         return result if isinstance(result, int) else 0
     except TTError as err:
-        render_error(err, OutputManager())
+        render_error(err, _root_output or OutputManager())
         report(err)
         return int(err.exit_code)
     except click.exceptions.NoArgsIsHelpError as err:
