@@ -154,7 +154,9 @@ The CLI tests run `tt bio`, `tt model` and `tt serve` through tt's real app,
 as they did when this code was in tt-cli. `tests/conftest.py` replaces the
 child process with a call in the same process, so the command line and the
 host document are still the ones tt builds. That needs the tt-cli branch that
-has the thin command, which `pyproject.toml` finds at `../wt/thin`.
+has the thin command, which the `dev` dependency group in `pyproject.toml`
+names by path. uv builds it once, so after a change in that worktree run
+`uv sync --reinstall-package tenstorrent`.
 
 Nothing in the suite needs a card, tt-bio or the network: `tests/fakes/bin/tt-bio`
 stands in for tt-bio and replays captured output for the failure tests.
