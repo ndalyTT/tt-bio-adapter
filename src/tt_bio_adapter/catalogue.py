@@ -7,7 +7,7 @@
 now the bio models were not there: they are reached only through `tt bio` and
 chosen with `--model`, so the one surface built for browsing did not mention
 them. This module is the bridge: `listing` is the document tt reads them from
-(`tt-cli-bio host models`), and tt turns each row into a catalogue entry like any
+(`tt-bio-adapter host models`), and tt turns each row into a catalogue entry like any
 other, so the filtering, the `--json` shape and `tt model info` all work on them
 without a second code path.
 

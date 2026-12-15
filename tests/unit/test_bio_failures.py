@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from tt_cli_bio import failures
-from tt_cli_bio.compiler import State
-from tt_cli_bio.session import Outcome
+from tt_bio_adapter import failures
+from tt_bio_adapter.compiler import State
+from tt_bio_adapter.session import Outcome
 from tenstorrent.errors import ExitCode
 
 SAID = Path(__file__).parents[1] / "fakes" / "data" / "tt-bio"

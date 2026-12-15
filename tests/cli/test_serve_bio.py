@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from tt_cli_bio import catalogue as bio
-from tt_cli_bio import serving
+from tt_bio_adapter import catalogue as bio
+from tt_bio_adapter import serving
 from tenstorrent.cli import app
 from tenstorrent.config.paths import Paths
 from tenstorrent.errors import ExitCode

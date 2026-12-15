@@ -16,7 +16,7 @@ import json
 import pytest
 
 from tenstorrent.cli import app
-from tt_cli_bio.cli import GRANT_ENV
+from tt_bio_adapter.cli import GRANT_ENV
 
 pytestmark = pytest.mark.fakes_only
 
@@ -109,7 +109,7 @@ def test_a_runtime_that_is_not_docker_gets_its_own_fix(
     """Podman has no daemon of its own; `sudo systemctl start podman` is not the fix."""
     bio_chips(4)
     monkeypatch.setattr(
-        "tt_cli_bio.cli.shutil.which",
+        "tt_bio_adapter.cli.shutil.which",
         lambda name: str(fake_bin / "podman") if name == "podman" else None,
     )
     monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
@@ -171,7 +171,7 @@ def test_another_runtime_is_named_as_itself(
     podman = tmp_path / "podman"
     podman.symlink_to(fake_bin / "docker")
     monkeypatch.setattr(
-        "tt_cli_bio.cli.shutil.which",
+        "tt_bio_adapter.cli.shutil.which",
         lambda name: str(podman) if name == "podman" else None,
     )
     monkeypatch.setenv("FAKE_DOCKER_DAEMON", "denied")

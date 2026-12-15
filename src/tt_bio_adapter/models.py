@@ -6,7 +6,7 @@
 In tt-cli these were branches inside `commands/model.py` and `commands/serve.py`.
 tt now knows only that a model belongs to tt-bio, and hands the command over:
 
-    tt-cli-bio host model <verb> <name> --options '<json>'
+    tt-bio-adapter host model <verb> <name> --options '<json>'
 
 with the options the user gave it, already parsed. Each verb here does what the
 branch it replaces did, and says what it said: `pull`, `stop`, `logs`, `rm`,
@@ -45,7 +45,7 @@ def _model(name: str) -> catalogue.BioModel:
     model = catalogue.BY_NAME.get(name)
     if model is None:
         raise TTError(
-            f"{name} is not a tt-bio model this tt-cli-bio knows.",
+            f"{name} is not a tt-bio model this tt-bio-adapter knows.",
             why="tt's list of tt-bio models and this package's are out of step.",
             next_step="`tt update` brings them back together.",
             exit_code=ExitCode.CONFIG,

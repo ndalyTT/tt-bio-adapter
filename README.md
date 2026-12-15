@@ -1,16 +1,28 @@
-# tt-cli-bio
+# tt-bio-adapter
 
 The implementation of `tt bio`, and of `tt model` and `tt serve` for the tt-bio
 models. It was written inside [tt-cli](https://github.com/tenstorrent/tt-cli)
 and moved here so that tt-cli carries only a thin command.
 
-A user never types `tt-cli-bio`. They type `tt bio predict target.yaml`; tt
+A user never types `tt-bio-adapter`. They type `tt bio predict target.yaml`; tt
 installs this package the first time and runs it as that command.
 
-> **Local only for now.** This repository exists on one machine. tt-cli's
-> `supplement.toml` names it by a `file://` path, and this package's test
-> setup names the tt-cli worktree by path. Both lines are marked `LOCAL ONLY`
-> and have to change before either side is published.
+tt-cli pins this package by commit sha in its `supplement.toml` and installs it
+from this repository. It uses tt-cli as a library for output, errors, progress
+and the run log, so tt installs itself beside it.
+
+> **One line is still local.** The tests run `tt bio` through tt-cli's thin
+> command, which is on a tt-cli branch that is not on GitHub yet, so the `dev`
+> dependency group in `pyproject.toml` names that checkout by path. It becomes a
+> git URL when the branch is pushed, and goes away when tt-cli releases it.
+
+## Known issues
+
+- **A fold of 32 residues or fewer can stall a Blackhole chip.** Seen with
+  ESMFold2-Fast on a p300: the run hangs (tt-bio 0.49.0) or ends with a device
+  timeout (0.58.2). The cause is below this package, in tt-metal's command
+  dispatch; see [moritztng/tt-bio#43](https://github.com/moritztng/tt-bio/issues/43).
+  Nothing here works around it.
 
 ## What is here
 
@@ -34,8 +46,8 @@ together.
 tt does it, on the first `tt bio` command. By hand:
 
 ```
-uv tool install /path/to/tt-cli-bio        # the `tt-cli-bio` command, in its own environment
-uv pip install /path/to/tt-cli-bio         # into an environment you already have
+uv tool install /path/to/tt-bio-adapter        # the `tt-bio-adapter` command, in its own environment
+uv pip install /path/to/tt-bio-adapter         # into an environment you already have
 ```
 
 The environment is small (about 35 packages, no ttnn and no torch). tt-bio is
@@ -48,18 +60,18 @@ drift apart.
 
 ## The interface between tt and this package
 
-tt runs `tt-cli-bio` as a child process, waits, and exits with its status.
+tt runs `tt-bio-adapter` as a child process, waits, and exits with its status.
 
 ### tt starts this package
 
 ```
-tt-cli-bio [--json] [--quiet] [--verbose] [--no-color] [--offline] [--no-pager] <command> [args as typed]
+tt-bio-adapter [--json] [--quiet] [--verbose] [--no-color] [--offline] [--no-pager] <command> [args as typed]
 ```
 
 The leading flags are tt's own global flags, passed on. Two environment
 variables go with it:
 
-`TT_CLI_BIO_HOST`: one JSON document, what tt knew when it started the command.
+`TT_BIO_ADAPTER_HOST`: one JSON document, what tt knew when it started the command.
 
 ```json
 {
@@ -92,7 +104,7 @@ variables go with it:
   the shape of tt's JSON errors (`what`, `why`, `next_step`, `exit_code`,
   `reason`).
 
-`TT_CLI_BIO_RESULT`: a file path. When a command fails with an error of this
+`TT_BIO_ADAPTER_RESULT`: a file path. When a command fails with an error of this
 package's, it writes `{"reason": "<slug>", "exit_code": <n>}` there. tt uses
 the slug in its usage statistics and nothing else. The error itself has
 already been printed here.
@@ -121,10 +133,10 @@ Hidden commands, for tt:
 
 | | |
 |---|---|
-| `tt-cli-bio host models [--no-disk]` | The tt-bio models as catalogue rows, with which weights are on disk |
-| `tt-cli-bio host served [--no-probe]` | The running controllers, as `tt model ps` rows |
-| `tt-cli-bio host model <verb> <name> --options JSON` | Do `tt serve` or `tt model <verb>` for a tt-bio model |
-| `tt-cli-bio host after-update` | Put the compiler in place after `tt update` touched tt-bio |
+| `tt-bio-adapter host models [--no-disk]` | The tt-bio models as catalogue rows, with which weights are on disk |
+| `tt-bio-adapter host served [--no-probe]` | The running controllers, as `tt model ps` rows |
+| `tt-bio-adapter host model <verb> <name> --options JSON` | Do `tt serve` or `tt model <verb>` for a tt-bio model |
+| `tt-bio-adapter host after-update` | Put the compiler in place after `tt update` touched tt-bio |
 
 The verbs are `serve`, `pull`, `stop`, `logs`, `rm`, `bundle-only` and
 `not-openai`. `--options` carries what the user gave tt for that command.
@@ -135,7 +147,7 @@ installed. A test here fails when the two differ.
 
 ## Without tt
 
-`tt-cli-bio status` works on its own, and so do `example` and the help pages.
+`tt-bio-adapter status` works on its own, and so do `example` and the help pages.
 With no host document:
 
 - tt-bio is taken from `TT_TOOL_BIN_TT_BIO` or `PATH`, and is never installed.

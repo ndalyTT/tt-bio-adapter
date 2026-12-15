@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tt_cli_bio.screen import HOLD_SECONDS, MARKER, TAIL_BYTES, Screen, plain
+from tt_bio_adapter.screen import HOLD_SECONDS, MARKER, TAIL_BYTES, Screen, plain
 
 SAID = Path(__file__).parents[1] / "fakes" / "data" / "tt-bio"
 NAMED = frozenset({"predict", "preflight", "weights", "install-deps"})

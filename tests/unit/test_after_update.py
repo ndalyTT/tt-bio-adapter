@@ -5,7 +5,7 @@
 
 These were tt-cli's (`test_installer_backend.py`). They still start where the
 user does, at tt's update of tt-bio, and end at the compiler link this package
-makes: `InstallerBackend._after_install` runs `tt-cli-bio host after-update`.
+makes: `InstallerBackend._after_install` runs `tt-bio-adapter host after-update`.
 """
 
 import pytest
@@ -15,7 +15,7 @@ from tenstorrent.config.store import ConfigStore
 from tenstorrent.output import OutputManager
 from tenstorrent.tools.registry import ToolRegistry
 
-from tt_cli_bio import compiler
+from tt_bio_adapter import compiler
 
 
 @pytest.fixture
@@ -122,6 +122,6 @@ def test_the_copy_of_the_models_tt_ships_is_this_packages_listing():
 
     from tenstorrent.modelhub import toolmodels
 
-    from tt_cli_bio import catalogue
+    from tt_bio_adapter import catalogue
 
     assert json.loads(toolmodels.SNAPSHOT.read_text()) == catalogue.listing()

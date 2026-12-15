@@ -4,7 +4,7 @@
 """`tt bio` — biomolecular prediction, design and embeddings, on chips nothing else holds.
 
 This is the implementation of `tt bio`. tt-cli keeps a thin command of that name
-which starts this one (`tt-cli-bio`) and passes it what only tt knows: see
+which starts this one (`tt-bio-adapter`) and passes it what only tt knows: see
 `host.py`. Everything below is written from the user's side, where the command
 is `tt bio` and "tt" means the two together.
 
@@ -321,7 +321,7 @@ def _unguarded_words(check: _Check, *, happened: bool = False) -> tuple[str, str
     if check.problem == "no_chips":
         return "unknown (no Tenstorrent chip to ask about)", None
     if check.problem == "no_host":
-        # tt-cli-bio run by itself. Nothing to fix from here: `tt bio` is the fix.
+        # tt-bio-adapter run by itself. Nothing to fix from here: `tt bio` is the fix.
         return "unknown (run through `tt bio` to keep runs off a served model's chips)", None
     return "unknown (no container runtime to ask)", None
 
@@ -2035,7 +2035,7 @@ def _version(value: bool) -> None:
     if value:
         from . import __version__
 
-        typer.echo(f"tt-cli-bio {__version__} (checked against tt-bio {host_module.CHECKED_TT_BIO})")
+        typer.echo(f"tt-bio-adapter {__version__} (checked against tt-bio {host_module.CHECKED_TT_BIO})")
         raise typer.Exit()
 
 
@@ -2095,7 +2095,7 @@ def run_app(args: list[str] | None = None) -> int:
     try:
         # Under tt the command the user typed is `tt bio`, and usage lines say so.
         result = bio_app(
-            args=args, prog_name="tt bio" if hosted else "tt-cli-bio", standalone_mode=False
+            args=args, prog_name="tt bio" if hosted else "tt-bio-adapter", standalone_mode=False
         )
         return result if isinstance(result, int) else 0
     except TTError as err:
@@ -2111,7 +2111,7 @@ def run_app(args: list[str] | None = None) -> int:
         click.echo("Aborted.", err=True)
         return 130
     except KeyboardInterrupt:
-        resume = " ".join(["tt bio" if hosted else "tt-cli-bio", *args])
+        resume = " ".join(["tt bio" if hosted else "tt-bio-adapter", *args])
         OutputManager().ui.card(interrupted_panel(resume))
         return 130
     except EXIT_EXCEPTIONS as exit_exc:

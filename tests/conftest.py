@@ -36,16 +36,16 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from tt_cli_bio import compiler as bio_compiler
-from tt_cli_bio import session as bio_session
+from tt_bio_adapter import compiler as bio_compiler
+from tt_bio_adapter import session as bio_session
 from tenstorrent.backends.serving import boot as serving_boot
 from tenstorrent.backends.serving.bare_metal import SERVE_PID_FILE
 from tenstorrent.telemetry.env import CI_ENV_VARS
 from tenstorrent.tools import registry as registry_module
 
 from tenstorrent.tools import adapter as tt_adapter
-from tt_cli_bio import cli as bio_cli
-from tt_cli_bio import host as bio_host
+from tt_bio_adapter import cli as bio_cli
+from tt_bio_adapter import host as bio_host
 
 FAKES_DIR = Path(__file__).parent / "fakes"
 FAKE_BIN = FAKES_DIR / "bin"
@@ -525,7 +525,7 @@ def bio_docker(monkeypatch):
     the interpreter the fake's own shebang needs reachable.
     """
     monkeypatch.setattr(
-        "tt_cli_bio.cli.shutil.which",
+        "tt_bio_adapter.cli.shutil.which",
         lambda name: str(FAKE_BIN / "docker") if name == "docker" else None,
     )
 
@@ -539,7 +539,7 @@ def bio_docker(monkeypatch):
 @pytest.fixture
 def bio_no_runtime(monkeypatch):
     """A host with neither docker nor podman."""
-    monkeypatch.setattr("tt_cli_bio.cli.shutil.which", lambda name: None)
+    monkeypatch.setattr("tt_bio_adapter.cli.shutil.which", lambda name: None)
 
 
 @pytest.fixture
@@ -698,10 +698,10 @@ def served():
         server.shutdown()
 
 
-# -- tt and tt-cli-bio in one process --------------------------------------------------
+# -- tt and tt-bio-adapter in one process --------------------------------------------------
 # These tests drive `tt bio`, `tt model` and `tt serve` through tt's real app, as
 # they did when the implementation lived in tt-cli. On a real machine tt starts
-# tt-cli-bio as a child and they talk through the host interface (the README). Here
+# tt-bio-adapter as a child and they talk through the host interface (the README). Here
 # the child is run in this process instead, so that CliRunner sees what it prints
 # and a test can still patch either side. What crosses is the same: the command
 # line tt builds, and the documents `tools/adapter.py` builds.
@@ -791,4 +791,4 @@ def adapter_in_process(monkeypatch, tmp_path):
 
     monkeypatch.setattr(tt_adapter, "run", run)
     monkeypatch.setattr(tt_adapter, "ask", ask)
-    monkeypatch.setattr(tt_adapter, "locate", lambda appctx, adapter: Path("tt-cli-bio"))
+    monkeypatch.setattr(tt_adapter, "locate", lambda appctx, adapter: Path("tt-bio-adapter"))

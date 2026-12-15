@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from tt_cli_bio import compiler
-from tt_cli_bio.session import Outcome
+from tt_bio_adapter import compiler
+from tt_bio_adapter.session import Outcome
 from tenstorrent.cli import app
-from tt_cli_bio.cli import EXEC_ENV, GRANT_ENV
+from tt_bio_adapter.cli import EXEC_ENV, GRANT_ENV
 from tenstorrent.errors import ExitCode
 
 pytestmark = pytest.mark.fakes_only
@@ -175,7 +175,7 @@ def test_a_model_served_while_the_run_was_starting_is_named_once_it_can_be_seen(
         bio_docker(bio_container_on(0))  # served after tt looked
         return stuck
 
-    monkeypatch.setattr("tt_cli_bio.session.run", run)
+    monkeypatch.setattr("tt_bio_adapter.session.run", run)
 
     result = runner.invoke(app, ["bio", "predict", "prot.yaml"])
 

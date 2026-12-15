@@ -16,13 +16,13 @@ about tt-bio:
 
 They are reached through one interface, written down in the README:
 
-* `TT_CLI_BIO_HOST`, a JSON document tt sets when it starts this command: how to
+* `TT_BIO_ADAPTER_HOST`, a JSON document tt sets when it starts this command: how to
   call tt back, what it found on the chips, and where tt-bio is;
 * three hidden tt commands for what has to be asked or done later:
   `tt host chips`, `tt host tool tt-bio [--ensure|--install]`, `tt host notebook`.
 
-Nothing of tt-cli that holds state is imported here. Without `TT_CLI_BIO_HOST`
-this is `tt-cli-bio` run by itself (`Standalone`): tt-bio is whichever one is on
+Nothing of tt-cli that holds state is imported here. Without `TT_BIO_ADAPTER_HOST`
+this is `tt-bio-adapter` run by itself (`Standalone`): tt-bio is whichever one is on
 PATH, and no chip is kept off a served model, because nobody is there to ask.
 """
 
@@ -38,9 +38,9 @@ from typing import Any, NoReturn
 
 from tenstorrent.errors import ExitCode, TTError
 
-ENV = "TT_CLI_BIO_HOST"
+ENV = "TT_BIO_ADAPTER_HOST"
 # Where this command leaves the reason slug of a failure for tt's usage statistics.
-RESULT_ENV = "TT_CLI_BIO_RESULT"
+RESULT_ENV = "TT_BIO_ADAPTER_RESULT"
 VERSION = 1
 
 TOOL = "tt-bio"
@@ -95,7 +95,7 @@ def error_from(doc: dict) -> TTError:
 
 
 class Standalone:
-    """No tt: `tt-cli-bio` installed and run by itself."""
+    """No tt: `tt-bio-adapter` installed and run by itself."""
 
     hosted = False
     offline = False
@@ -126,7 +126,7 @@ class Standalone:
                     "behind": None, "error": None}
         missing = TTError(
             f"Required tool {TOOL!r} is not installed.",
-            why="tt-cli-bio is running without tt, so it looks for tt-bio on PATH "
+            why="tt-bio-adapter is running without tt, so it looks for tt-bio on PATH "
             "(or at $TT_TOOL_BIN_TT_BIO) and installs nothing itself.",
             next_step=f"`uv tool install 'tt-bio[tenstorrent]=={CHECKED_TT_BIO}'` installs "
             "it. Through `tt bio`, tt installs and pins it for you.",
@@ -148,7 +148,7 @@ class Standalone:
         raise TTError(
             "Opening the notebook needs tt.",
             why="The notebook server is started by tt's own launcher (the one behind "
-            "`tt launch jupyter`), and tt-cli-bio is running without tt.",
+            "`tt launch jupyter`), and tt-bio-adapter is running without tt.",
             next_step="Run `tt bio start`.",
             exit_code=ExitCode.UNSUPPORTED,
             reason="bio.start.no_host",
@@ -156,7 +156,7 @@ class Standalone:
 
 
 class Tt(Standalone):
-    """The tt that set `TT_CLI_BIO_HOST`."""
+    """The tt that set `TT_BIO_ADAPTER_HOST`."""
 
     hosted = True
 
@@ -238,9 +238,9 @@ def from_environ(environ: dict[str, str] | None = None) -> Standalone:
         return Tt(doc)
     except (ValueError, KeyError, TypeError) as exc:
         raise TTError(
-            f"{ENV} is not a document this tt-cli-bio understands.",
+            f"{ENV} is not a document this tt-bio-adapter understands.",
             why=f"It needs version {VERSION} of the interface ({exc}).",
-            next_step="tt and tt-cli-bio are out of step: `tt update` brings them "
+            next_step="tt and tt-bio-adapter are out of step: `tt update` brings them "
             "back together.",
             exit_code=ExitCode.CONFIG,
             reason="bio.host.bad_document",

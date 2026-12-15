@@ -9,7 +9,7 @@ leaves are exempt there because they pass what was typed on to this one.
 
 from typer.main import get_command
 
-from tt_cli_bio.cli import bio_app
+from tt_bio_adapter.cli import bio_app
 
 # Forwarded to tt-bio with every argument untouched: declaring `--json` here would
 # consume it instead of passing it on.

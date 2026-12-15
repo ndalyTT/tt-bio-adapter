@@ -12,7 +12,7 @@ import re
 import pytest
 
 from tenstorrent.cli import app
-from tt_cli_bio.cli import _FORWARDED
+from tt_bio_adapter.cli import _FORWARDED
 from tenstorrent.config.paths import get_paths
 from tenstorrent.errors import ExitCode
 from tenstorrent.tools.state import ToolState
@@ -140,7 +140,7 @@ def test_help_fetches_no_compiler_even_where_the_command_would(
 ):
     """In an environment tt would set a compiler up in, with the words on the line
     that make the command fetch one: a question still fetches nothing."""
-    from tt_cli_bio import compiler
+    from tt_bio_adapter import compiler
 
     env = bio_env()
     monkeypatch.setenv(compiler.ARCHIVE_ENV, str(env.archive))
@@ -177,7 +177,7 @@ def test_tt_bio_is_told_how_wide_the_terminal_is(runner, bio_bin, bio_docker, mo
     passed on."""
     monkeypatch.delenv("COLUMNS", raising=False)
     monkeypatch.setattr(
-        "tt_cli_bio.cli.shutil.get_terminal_size",
+        "tt_bio_adapter.cli.shutil.get_terminal_size",
         lambda *args, **kwargs: os.terminal_size((60, 24)),
     )
 

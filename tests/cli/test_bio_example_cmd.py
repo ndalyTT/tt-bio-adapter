@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from tenstorrent.cli import app
-from tt_cli_bio import example as bio_example
+from tt_bio_adapter import example as bio_example
 from tenstorrent.errors import ExitCode
 
 AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")

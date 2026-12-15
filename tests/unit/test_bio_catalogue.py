@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from tt_cli_bio import catalogue as bio
+from tt_bio_adapter import catalogue as bio
 from tenstorrent.cli import app  # noqa: F401  (registers the commands bio_app needs)
-from tt_cli_bio.cli import bio_app
+from tt_bio_adapter.cli import bio_app
 from tenstorrent.modelhub import bundles, toolmodels
 
 

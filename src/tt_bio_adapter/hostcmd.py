@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 Tenstorrent USA, Inc.
 
-"""`tt-cli-bio host ...`: what tt asks this package, as opposed to what a person does.
+"""`tt-bio-adapter host ...`: what tt asks this package, as opposed to what a person does.
 
 Hidden, and not reachable through `tt bio` (tt's own `bio` group lists the
 commands it passes on, and `host` is not one of them). tt calls these from
@@ -72,9 +72,9 @@ def model(
         ) from None
     if run is None:
         raise TTError(
-            f"tt-cli-bio has no `{verb}` for a model.",
-            why="tt asked for something this version of tt-cli-bio does not do.",
-            next_step="tt and tt-cli-bio are out of step: `tt update` brings them "
+            f"tt-bio-adapter has no `{verb}` for a model.",
+            why="tt asked for something this version of tt-bio-adapter does not do.",
+            next_step="tt and tt-bio-adapter are out of step: `tt update` brings them "
             "back together.",
             exit_code=ExitCode.UNSUPPORTED,
             reason="bio.host.unknown_verb",

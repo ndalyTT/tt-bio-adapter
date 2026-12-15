@@ -485,7 +485,7 @@ def served_rows(
     paths: Paths, *, probe: bool = True, now: datetime | None = None
 ) -> list[dict]:
     """Each controller tt is running, as a `tt model ps` row: the fields of
-    tt-cli's `ServedModel`, which tt builds from them (`tt-cli-bio host served`)."""
+    tt-cli's `ServedModel`, which tt builds from them (`tt-bio-adapter host served`)."""
     now = now or datetime.now(timezone.utc)
     rows = []
     for controller in all_running(paths):

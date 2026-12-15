@@ -1,5 +1,5 @@
 [project]
-name = "tt-cli-bio"
+name = "tt-bio-adapter"
 dynamic = ["version"]
 description = "The implementation of `tt bio`: tt-bio through the Tenstorrent CLI"
 readme = "README.md"
@@ -23,17 +23,17 @@ dependencies = [
 ]
 
 [project.scripts]
-tt-cli-bio = "tt_cli_bio.cli:main"
+tt-bio-adapter = "tt_bio_adapter.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "src/tt_cli_bio/__init__.py"
+path = "src/tt_bio_adapter/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tt_cli_bio"]
+packages = ["src/tt_bio_adapter"]
 
 [dependency-groups]
 dev = [
@@ -42,12 +42,12 @@ dev = [
     # tt-bio parses.
     "pyyaml>=6",
     # The tests run `tt bio` through tt's real app, so they need the tt-cli that
-    # has the thin command. LOCAL ONLY: that branch is a worktree on the machine
-    # this was built on. Once it is on GitHub this line is
-    # "tenstorrent @ git+https://github.com/tenstorrent/tt-cli@<rev>", and once
-    # it is released the line goes away (the project dependency covers it).
-    # It is a dev dependency and not a `[tool.uv.sources]` entry on purpose: uv
-    # applies sources when it installs this package from git too, and tt does.
+    # has the thin command. LOCAL: that is the branch `ndaly/bio-thin`, which is
+    # not on GitHub yet, so this names a checkout by path. Once it is pushed the
+    # line is "tenstorrent @ git+https://github.com/tenstorrent/tt-cli@<rev>",
+    # and once tt-cli releases it the line goes away (the project dependency
+    # covers it). It is a dev dependency and not a `[tool.uv.sources]` entry on
+    # purpose: uv applies sources when it installs this package from git too.
     "tenstorrent @ file:///home/ndaly/ttbio/wt/thin",
 ]
 
