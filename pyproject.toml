@@ -42,13 +42,11 @@ dev = [
     # tt-bio parses.
     "pyyaml>=6",
     # The tests run `tt bio` through tt's real app, so they need the tt-cli that
-    # has the thin command. LOCAL: that is the branch `ndaly/bio-thin`, which is
-    # not on GitHub yet, so this names a checkout by path. Once it is pushed the
-    # line is "tenstorrent @ git+https://github.com/tenstorrent/tt-cli@<rev>",
-    # and once tt-cli releases it the line goes away (the project dependency
-    # covers it). It is a dev dependency and not a `[tool.uv.sources]` entry on
-    # purpose: uv applies sources when it installs this package from git too.
-    "tenstorrent @ file:///home/ndaly/ttbio/wt/thin",
+    # has the thin command: tenstorrent/tt-cli#171, by commit. Once tt-cli
+    # releases it this line goes away (the project dependency covers it). It is a
+    # dev dependency and not a `[tool.uv.sources]` entry on purpose: uv applies
+    # sources when it installs this package from git too.
+    "tenstorrent @ git+https://github.com/tenstorrent/tt-cli@dd7df4a8562ace9df51e2d731de8ade09fab4fa9",
 ]
 
 [tool.pytest.ini_options]

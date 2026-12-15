@@ -11,10 +11,9 @@ tt-cli pins this package by commit sha in its `supplement.toml` and installs it
 from this repository. It uses tt-cli as a library for output, errors, progress
 and the run log, so tt installs itself beside it.
 
-> **One line is still local.** The tests run `tt bio` through tt-cli's thin
-> command, which is on a tt-cli branch that is not on GitHub yet, so the `dev`
-> dependency group in `pyproject.toml` names that checkout by path. It becomes a
-> git URL when the branch is pushed, and goes away when tt-cli releases it.
+The tests run `tt bio` through tt-cli's thin command, which is in
+[tenstorrent/tt-cli#171](https://github.com/tenstorrent/tt-cli/pull/171); the
+`dev` dependency group pins that branch by commit until tt-cli releases it.
 
 ## Known issues
 
