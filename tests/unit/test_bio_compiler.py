@@ -1529,13 +1529,89 @@ def test_a_download_follows_the_redirect_every_github_release_answers_with(
     assert (tmp_path / "out").read_bytes() == body
 
 
-def test_a_download_that_stops_short_is_a_failed_download(release_server, tmp_path):
+def test_a_download_that_stops_short_is_a_failed_download(release_server, tmp_path, monkeypatch):
+    monkeypatch.setattr(compiler, "_RETRY_PAUSE", 0.0)
     url = release_server(200, b"x" * 1000, claimed=5000)
     with pytest.raises(TTError) as caught:
         compiler._download(url, tmp_path / "out", lambda done, total: None)
     assert caught.value.reason == "bio.compiler.download_failed"
     assert caught.value.exit_code == ExitCode.OFFLINE
     assert url in caught.value.next_step, "the file to fetch by other means is named"
+
+
+@pytest.fixture
+def flaky_server():
+    """serve(body, drop_after, ranges) -> (url, requests). The first answer stops
+    `drop_after` bytes in, with the whole length claimed; later ones are whole. With
+    `ranges` the server honours a Range header, as GitHub's release store does."""
+    servers: list[ThreadingHTTPServer] = []
+
+    def serve(body: bytes, drop_after: int, *, ranges: bool = True):
+        requests: list[str | None] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                asked = self.headers.get("Range")
+                requests.append(asked)
+                start = int(asked[len("bytes=") : -1]) if asked and ranges else 0
+                rest = body[start:]
+                self.send_response(206 if start else 200)
+                self.send_header("Content-Length", str(len(rest)))
+                self.end_headers()
+                self.wfile.write(rest[:drop_after] if len(requests) == 1 else rest)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{server.server_address[1]}/sfpi.txz", requests
+
+    yield serve
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_download_that_drops_is_picked_up_where_it_stopped(flaky_server, tmp_path, monkeypatch):
+    """GitHub's release CDN stalled at 29 of 80 MB on a reviewer's box, and the whole
+    fetch failed. The rest is asked for, not the file again."""
+    monkeypatch.setattr(compiler, "_RETRY_PAUSE", 0.0)
+    # What is kept of a dropped connection is whole chunks; a megabyte is the real size.
+    monkeypatch.setattr(compiler, "_CHUNK", 10_000)
+    body = os.urandom(300_000)
+    url, requests = flaky_server(body, 100_000)
+    seen: list[tuple[int, int | None]] = []
+
+    compiler._download(url, tmp_path / "out", lambda done, total: seen.append((done, total)))
+
+    assert (tmp_path / "out").read_bytes() == body
+    assert requests == [None, "bytes=100000-"]
+    assert seen[-1] == (len(body), len(body)), "progress carries on from where it was"
+
+
+def test_a_server_without_ranges_gets_the_download_started_over(
+    flaky_server, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(compiler, "_RETRY_PAUSE", 0.0)
+    body = os.urandom(300_000)
+    url, requests = flaky_server(body, 100_000, ranges=False)
+
+    compiler._download(url, tmp_path / "out", lambda done, total: None)
+
+    assert (tmp_path / "out").read_bytes() == body, "not the first part twice"
+    assert len(requests) == 2
+
+
+def test_a_fetch_nobody_asked_for_is_not_tried_again(flaky_server, tmp_path):
+    url, requests = flaky_server(os.urandom(300_000), 100_000)
+
+    with pytest.raises(TTError) as caught:
+        compiler._download(url, tmp_path / "out", lambda done, total: None, quick=True)
+
+    assert caught.value.reason == "bio.compiler.download_failed"
+    assert len(requests) == 1
 
 
 def test_a_fetch_nobody_asked_for_does_not_wait_long_for_a_silent_server(

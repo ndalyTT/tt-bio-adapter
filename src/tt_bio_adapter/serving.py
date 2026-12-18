@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -267,12 +268,51 @@ def not_openai_error(controllers: list[Controller], what: str, *, wanted: str) -
 
 
 # -- start and stop ---------------------------------------------------------------------
-def _log_tail(path: Path) -> str:
+# A ttnn failure ends in the C++ call stack, one ` --- <library>(+0x...) [0x...]`
+# line per frame under `backtrace:`, and there are more frames than lines shown. The
+# line that says what went wrong is above them.
+_FRAME = re.compile(r"^\s*(?:--- \S|backtrace:\s*$)")
+# What tt-metal prints for a board an earlier run left in a bad state: the same
+# signs `tt serve` reads in a container's log (tt-cli, `backends/serving/boot.py`).
+_RESET = re.compile(
+    r"Try resetting the board|Timed out while waiting for active ethernet core"
+    r"|Timeout waiting for Ethernet core|reset chips first"
+)
+
+
+def _log_text(path: Path) -> str:
     try:
-        lines = path.read_text(errors="replace").splitlines()
+        return path.read_text(errors="replace")
     except OSError:
         return ""
-    return "\n".join(line for line in lines[-_LOG_TAIL_LINES:] if line.strip())
+
+
+def _log_tail(path: Path) -> str:
+    """The end of the controller's log that says something: no blank lines, and no
+    stack frames, which would otherwise be all of it."""
+    lines = [
+        line
+        for line in _log_text(path).splitlines()
+        if line.strip() and not _FRAME.match(line)
+    ]
+    return "\n".join(lines[-_LOG_TAIL_LINES:])
+
+
+def _needs_reset(log: Path, details: dict) -> TTError | None:
+    """The error for a controller that failed on a board that needs a reset, or None."""
+    said = _RESET.search(_log_text(log))
+    if said is None:
+        return None
+    return TTError(
+        "tt-bio's controller could not start: the Tenstorrent device needs a reset.",
+        why=f"A chip did not come up ({said.group(0)}), which is what a board left "
+        "in a bad state by an earlier run looks like.",
+        next_step=f"`tt device reset`, then re-run. If it repeats, check `tt model ps` "
+        f"for something still holding the card. The whole log is {log}.",
+        exit_code=ExitCode.TOOL_FAILED,
+        reason="serve.bio.device_needs_reset",
+        details=details,
+    )
 
 
 # click's exit status for a command line it could not parse.
@@ -441,6 +481,9 @@ def start(
                 raise options_refused(
                     said, started=True, details={"status": code, "log": str(log)}
                 )
+            reset = _needs_reset(log, {"status": code, "log": str(log)})
+            if reset is not None:
+                raise reset
             raise TTError(
                 "tt-bio's controller stopped before it was ready.",
                 why=f"It exited with status {code}. Its last words:\n{_log_tail(log)}".rstrip(),
@@ -459,6 +502,9 @@ def start(
                 return controller
         time.sleep(0.5)
     _kill_group(proc.pid, STOP_TIMEOUT_S)
+    reset = _needs_reset(log, {"online": online, "expected": expected, "log": str(log)})
+    if reset is not None:
+        raise reset
     raise TTError(
         "tt-bio's controller did not come up.",
         why=f"{online} of {expected} workers had opened their chip after "

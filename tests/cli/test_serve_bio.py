@@ -470,6 +470,31 @@ def test_a_controller_that_dies_is_reported_with_its_last_words(
     assert _one(paths) is None
 
 
+def test_a_ttnn_failure_shows_what_went_wrong_not_its_stack(runner, box, paths, monkeypatch):
+    """The last fifteen lines of a ttnn failure are all stack frames. The line that
+    says what happened is above them, and that is the one to show."""
+    monkeypatch.setenv("FAKE_TT_BIO_SERVE", "dies-in-ttnn")
+    result = _serve(runner, box)
+    assert result.exit_code == ExitCode.TOOL_FAILED
+    said = _said(result)
+    assert "stopped before it was ready" in said
+    assert "Not enough space to allocate" in said
+    assert "libtt_metal.so" not in said
+    assert "backtrace:" not in said
+
+
+def test_a_board_that_needs_a_reset_is_named_with_the_command(runner, box, paths, monkeypatch):
+    """What `tt serve` says for a container that hits the same fault."""
+    monkeypatch.setenv("FAKE_TT_BIO_SERVE", "dies-needing-reset")
+    result = _serve(runner, box)
+    assert result.exit_code == ExitCode.TOOL_FAILED
+    said = _said(result)
+    assert "the Tenstorrent device needs a reset" in said
+    assert "`tt device reset`, then re-run" in said
+    assert "libtt_metal.so" not in said
+    assert _one(paths) is None
+
+
 def test_a_controller_missing_a_worker_is_stopped_not_left_half_up(
     runner, box, paths, monkeypatch
 ):
@@ -539,6 +564,24 @@ def test_logs_prints_what_the_controller_wrote(runner, box):
     result = runner.invoke(app, ["model", "logs", "boltz2"])
     assert result.exit_code == 0, result.output
     assert f"Controller listening on http://127.0.0.1:{box}" in result.output
+
+
+def test_logs_spell_the_controllers_banner_for_a_model_tt_serves(runner, box, paths):
+    """tt-bio's banner names `tt-bio` commands and Ctrl-C. Under `tt serve` there is
+    no `tt-bio` on PATH and no terminal to press it in."""
+    assert _serve(runner, box).exit_code == 0
+    with open(_one(paths).log, "a") as log:
+        log.write(
+            "  add workers:   tt-bio worker --connect http://127.0.0.1:8766\n"
+            "  submit work:   tt-bio predict <data> --controller http://127.0.0.1:8766\n"
+            "Ctrl-C to stop.\n"
+        )
+    result = runner.invoke(app, ["model", "logs", "boltz2", "--tail", "3"])
+    assert result.exit_code == 0
+    assert "tt bio predict <data> --controller http://127.0.0.1:8766" in result.output
+    assert "tt-bio predict" not in result.output and "tt-bio worker" not in result.output
+    assert "`tt model stop boltz2` stops it." in result.output
+    assert "Ctrl-C" not in result.output
 
 
 def test_logs_refuses_what_a_file_cannot_answer(runner, box):

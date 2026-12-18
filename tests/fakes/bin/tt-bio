@@ -494,6 +494,20 @@ def serve_controller(argv: list[str]) -> int:
     if mode == "dies":
         print("RuntimeError: could not open device 0", flush=True)
         return 3
+    if mode in ("dies-in-ttnn", "dies-needing-reset"):
+        # How ttnn goes down: what went wrong, then more stack frames than anyone
+        # shows. `needing-reset` is a board an earlier run left in a bad state.
+        said = (
+            "Device 0 init: failed to initialize FW! Try resetting the board."
+            if mode == "dies-needing-reset"
+            else "Out of memory: Not enough space to allocate 4096 B DRAM buffer"
+        )
+        frames = "".join(
+            f" --- /opt/tt-bio/lib/ttnn/build/lib/libtt_metal.so(+0x7a{n:04x}) [0x7ab8177a{n:04x}]\n"
+            for n in range(40)
+        )
+        print(f"TT_FATAL @ device.cpp:412: false\ninfo:\n{said}\nbacktrace:\n{frames}", flush=True)
+        return 3
     foreign = os.environ.get("FAKE_TT_BIO_UNKNOWN")
     if foreign and foreign in argv:
         print(usage_error("controller", f"No such option '{foreign}'.")[2], file=sys.stderr)

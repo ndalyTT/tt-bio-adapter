@@ -107,6 +107,10 @@ _CHUNK = 1 << 20
 # Seconds. The second is for a fetch nobody asked for, in front of a run that works.
 _TIMEOUT = 60.0
 _QUICK_TIMEOUT = (10.0, 5.0)  # (each read, the connect)
+# How many connections a download asked for gets, and the pause before the next
+# (seconds, times the number of tries so far).
+_DOWNLOAD_TRIES = 4
+_RETRY_PAUSE = 2.0
 
 
 @dataclass(frozen=True)
@@ -555,19 +559,22 @@ def _download(
         f"`{ARCHIVE_ENV}=<file> {REPAIR_COMMAND}`"
     )
     read, connect = _QUICK_TIMEOUT if quick else (_TIMEOUT, _TIMEOUT)
+    # A release is 80 MB from a CDN that sometimes stalls part-way. A connection that
+    # drops is picked up where it stopped, a few times, before it is called a failure.
+    # Not for the fetch nobody asked for, and not when nothing answers at all: a
+    # machine with no route should hear so at once.
+    tries = 1 if quick else _DOWNLOAD_TRIES
+    done = 0
     try:
-        with httpx.stream(
-            "GET", url, follow_redirects=True, timeout=httpx.Timeout(read, connect=connect)
-        ) as response:
-            response.raise_for_status()
-            length = response.headers.get("content-length") or ""
-            total = int(length) if length.isdecimal() and int(length) else None
-            done = 0
-            with open(dest, "wb") as handle:
-                for chunk in response.iter_bytes(_CHUNK):
-                    handle.write(chunk)
-                    done += len(chunk)
-                    on_progress(done, total)
+        for attempt in range(1, tries + 1):
+            try:
+                done = _receive(url, dest, done, on_progress, read=read, connect=connect)
+                return
+            except httpx.TransportError as exc:
+                if attempt == tries or isinstance(exc, httpx.ConnectError):
+                    raise
+                done = dest.stat().st_size if dest.exists() else 0
+                time.sleep(_RETRY_PAUSE * attempt)
     except httpx.HTTPStatusError as exc:
         # The server answered, so this is not the network.
         status = exc.response.status_code
@@ -596,6 +603,44 @@ def _download(
             exit_code=ExitCode.OFFLINE,
             reason="bio.compiler.download_failed",
         ) from exc
+
+
+def _receive(
+    url: str,
+    dest: Path,
+    have: int,
+    on_progress: Callable[[int, int | None], None],
+    *,
+    read: float,
+    connect: float,
+) -> int:
+    """One connection's worth of `url` into `dest`, after the `have` bytes already
+    there. Returns how many bytes `dest` holds. A server that does not do ranges
+    sends the whole file again, and the file is started over."""
+    import httpx
+
+    headers = {"Range": f"bytes={have}-"} if have else {}
+    with httpx.stream(
+        "GET",
+        url,
+        headers=headers,
+        follow_redirects=True,
+        timeout=httpx.Timeout(read, connect=connect),
+    ) as response:
+        if have and response.status_code == 416:
+            # Nothing after what is here: the last connection dropped at the very end.
+            return have
+        response.raise_for_status()
+        resumed = bool(have) and response.status_code == 206
+        done = have if resumed else 0
+        length = response.headers.get("content-length") or ""
+        total = done + int(length) if length.isdecimal() and int(length) else None
+        with open(dest, "ab" if resumed else "wb") as handle:
+            for chunk in response.iter_bytes(_CHUNK):
+                handle.write(chunk)
+                done += len(chunk)
+                on_progress(done, total)
+    return done
 
 
 class _Unreadable(Exception):

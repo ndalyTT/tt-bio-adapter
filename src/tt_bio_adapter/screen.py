@@ -51,8 +51,14 @@ MARKER = b"Traceback (most recent call last):"
 # for the single-result commands, and the heading over the per-target messages it
 # prints when the live display is gone (`4 failed:`). Checked against tt-bio 0.49.0
 # (`main.py`, the `predict`/`design`/`affinity` paths).
+#
+# On several chips `affinity` prints one `Done` per card first, each naming that
+# card's own folder (`Done - 1/1 scored -> affinity/.card2/affinity.csv`), and only
+# then merges them and reports the run. A card's line is not the run's report: the
+# merge can still fail after it, so a `Done` that points into `.cardN/` is passed over.
 _REPORTED = re.compile(
-    rb"^(?:Done(?:[:\s-]|\xe2\x80\x94)|\d+ failed:)", re.MULTILINE
+    rb"^(?:Done(?:[:\s-]|\xe2\x80\x94)(?![^\n]*[/\\]\.card\d+[/\\])|\d+ failed:)",
+    re.MULTILINE,
 )
 
 # How long a traceback is held before tt concludes tt-bio survived it. A run that

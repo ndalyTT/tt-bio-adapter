@@ -365,6 +365,31 @@ def test_a_run_that_said_how_it_went_is_not_spoken_for(
     assert "held by another tt-bio run" not in flat(result.output)
 
 
+def test_a_traceback_hidden_after_the_report_leaves_the_way_to_the_log(
+    runner, bio_bin, bio_handoff, bio_docker, bio_chips, tmp_path
+):
+    """tt-bio reported the run and then died of something else. Its report and its
+    status stand, but tt took the traceback off the screen: it says where it went."""
+    bio_chips(4)
+    log = tmp_path / "20261208-tt-bio.log"
+    bio_handoff["outcome"] = Outcome(
+        returncode=1,
+        text="Done: 0 ok, 4 failed\nTraceback (most recent call last):\nOSError: no\n",
+        reported=True,
+        hidden=True,
+        log_path=log,
+    )
+
+    result = runner.invoke(app, ["bio", "predict", "targets/"])
+
+    assert result.exit_code == 1
+    assert "error [" not in result.output
+    said = flat(result.output)
+    assert "kept its traceback off the screen" in said
+    # The path is long enough for the terminal to wrap it.
+    assert log.name in "".join(result.output.split())
+
+
 def test_the_login_command_for_a_refused_download_is_one_this_user_has(
     runner, bio_env, bio_handoff, bio_docker, bio_chips, monkeypatch
 ):

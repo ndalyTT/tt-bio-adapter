@@ -30,6 +30,7 @@ from tenstorrent.errors import ExitCode, TTError
 from . import catalogue, serving
 from . import cli as bio_cmd
 from .context import AppContext
+from .wording import as_tt
 
 # The phases of `tt serve`, as tt-cli's `commands/serve.py` names them. A tt-bio
 # model is served under the same three headings as any other.
@@ -186,15 +187,28 @@ def logs(appctx: AppContext, name: str, options: dict) -> None:
     with open(path, errors="replace") as log:
         lines = log.read().splitlines()
         for line in lines[-tail:] if tail else lines:
-            typer.echo(line)
+            typer.echo(_as_served(line, name))
         while follow:
             line = log.readline()
             if line:
-                typer.echo(line.rstrip("\n"))
+                typer.echo(_as_served(line.rstrip("\n"), name))
             elif controller is None or serving.running(appctx.paths, name) is None:
                 return
             else:
                 time.sleep(0.5)
+
+
+# The controller opens its log with how to use it from a shell that has `tt-bio`
+# and a terminal it runs in. Under `tt serve` there is neither.
+_STOP_LINE = "Ctrl-C to stop."
+
+
+def _as_served(line: str, name: str) -> str:
+    """A line of the controller's log as it reads for a model `tt serve` started:
+    tt-bio's command lines as the `tt bio` ones, and how to stop it as tt's."""
+    if line.strip() == _STOP_LINE:
+        return line.replace(_STOP_LINE, f"`tt model stop {name}` stops it.")
+    return as_tt(line, bio_cmd._NAMED)
 
 
 # -- tt model rm --------------------------------------------------------------------------

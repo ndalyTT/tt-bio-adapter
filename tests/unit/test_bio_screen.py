@@ -420,6 +420,29 @@ def test_a_report_that_arrives_before_any_traceback_counts_too():
     assert shown == done
 
 
+def test_one_cards_done_line_is_not_the_runs_report():
+    """`affinity` on several chips prints a `Done` per card, then merges. A merge
+    that fails after them is a run that never reported (moritztng/tt-bio#41)."""
+    cards = b"".join(
+        b"Done \xe2\x80\x94 1/1 scored \xe2\x86\x92 affinity/.card%d/affinity.csv\n" % card
+        for card in range(3)
+    )
+    shown, scr = run([cards, TRACEBACK], failed=True)
+
+    assert not scr.reported
+    assert scr.hid
+    assert shown == cards
+
+
+def test_the_runs_own_done_line_after_the_cards_is_a_report():
+    cards = b"Done \xe2\x80\x94 1/1 scored \xe2\x86\x92 affinity/.card0/affinity.csv\n"
+    done = b"Done \xe2\x80\x94 3/3 scored \xe2\x86\x92 affinity/affinity.csv\n"
+    shown, scr = run([cards, done], failed=False)
+
+    assert scr.reported
+    assert shown == cards + done
+
+
 def test_the_word_done_in_running_text_is_not_a_report():
     shown, scr = run([b"Downloading weights\nNot done: still fetching\n"], failed=False)
 

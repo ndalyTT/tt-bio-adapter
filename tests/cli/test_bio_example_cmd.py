@@ -154,6 +154,16 @@ def test_the_readme_describes_only_what_was_written(tmp_path):
     assert "boltz2" not in readme
 
 
+def test_the_readme_explains_tt_bios_line_about_an_msa_server_where_it_shows(tmp_path):
+    """tt-bio prints "sending input sequences to the online MSA server" on the first
+    fold whatever the input says. `target.yaml` sends nothing, and the page says so;
+    a page written for the ligands alone has no such line to explain."""
+    by_name = {example.name: example for example in bio_example.EXAMPLES}
+    with_fold = " ".join(bio_example.readme([by_name["target"], by_name["ligands"]]).split())
+    assert "online MSA server" in with_fold and "nothing is sent" in with_fold
+    assert "MSA" not in bio_example.readme([by_name["ligands"]])
+
+
 def test_the_readme_says_which_has_to_be_run_first(tmp_path):
     readme = (written(tmp_path) / "README.md").read_text()
     assert "Run them in the order above" in readme

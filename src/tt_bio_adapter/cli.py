@@ -1435,7 +1435,20 @@ def _run(appctx: AppContext, binary: Path, command: str, args: list[str], env: d
     )
     if explained is not None:
         raise explained
+    if outcome.hidden:
+        # tt-bio's own report stands, and tt adds no error to it. But tt did take a
+        # traceback off the screen, and a run that fails with nothing said about it
+        # sends nobody to the log: say where it is.
+        appctx.output.warn(_kept_back(outcome.log_path))
     raise typer.Exit(outcome.status)
+
+
+def _kept_back(log_path: Path | None) -> str:
+    """The line for a failed run whose traceback tt hid and did not explain."""
+    said = "tt-bio exited with an error after its report, and tt kept its traceback off the screen."
+    if log_path is None:
+        return said + " tt could not write a log; `tt -v bio ...` shows it as it happens."
+    return said + f" It is in {log_path}"
 
 
 def _forward(appctx: AppContext, command: str, args: list[str]) -> None:
@@ -1589,7 +1602,8 @@ def start(
         "--json",
         help="Report the notebook, chips and port as JSON and exit WITHOUT opening "
         "the server (handing over the terminal and emitting clean JSON on it are "
-        "mutually exclusive).",
+        "mutually exclusive). Not a dry run: tt-bio is installed first if it is "
+        "missing, which can take minutes, and the starter notebook is written.",
     ),
     quiet: QuietFlag = False,
     verbose: VerboseFlag = False,

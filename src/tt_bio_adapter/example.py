@@ -350,12 +350,25 @@ With the weights already fetched, on a machine whose chips are free:
 {_wrapped(f"The first run of each also fetches that model's weights, which is "
           f"some gigabytes: `tt bio preflight {models} --download` does it ahead "
           f"of time, and `tt bio weights` says what this machine already has.")}
-
+{_msa_note(examples)}
 ## Where the molecules come from
 
 {_wrapped("The sequences are public records. " + " ".join(seen)
           + " Edit any of it: these are starting points, not fixtures.")}
 """
+
+
+def _msa_note(examples: list[Example]) -> str:
+    """What to make of tt-bio's line about an online MSA server, for the example
+    that provokes it. tt-bio prints it whatever the input says."""
+    if not any(example.name == "target" for example in examples):
+        return ""
+    return "\n" + _wrapped(
+        "The fold opens with a line from tt-bio about sending sequences to an online "
+        "MSA server. It prints that before it reads the input. `target.yaml` sets "
+        "`msa: empty`, so there is no alignment to search for and nothing is sent: "
+        "the next line reports the MSA ready in 0.0 s."
+    ) + "\n"
 
 
 def _opening(examples: list[Example]) -> str:
